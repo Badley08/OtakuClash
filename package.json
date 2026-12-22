@@ -1,0 +1,33 @@
+{
+  "name": "otaku-clash",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Réseau social communautaire dédié aux passionnés d'anime et de manga.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "i18n:extract": "lingui extract",
+    "i18n:compile": "lingui compile"
+  },
+  "dependencies": {
+    "@lingui/core": "^6.13.0",
+    "@lingui/vue": "^6.13.0",
+    "firebase": "^11.0.0",
+    "lucide-vue-next": "^1.0.0",
+    "pinia": "^3.0.0",
+    "vue": "^3.5.13",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "@lingui/cli": "^6.13.0",
+    "@lingui/extractor-vue": "^6.13.0",
+    "@lingui/vite-plugin": "^6.13.0",
+    "@tailwindcss/vite": "^4.1.0",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "daisyui": "^5.0.0",
+    "tailwindcss": "^4.1.0",
+    "vite": "^6.2.0"
+  }
+}
