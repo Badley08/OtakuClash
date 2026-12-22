@@ -1,0 +1,42 @@
+/* Palette et variables visuelles issues d'otaku-clash.pages.dev */
+:root {
+  --bg: #070B1F;
+  --bg-outer: #030615;
+  --s1: #0F1635;
+  --s2: #172050;
+  --s3: #1E2963;
+  --bd: #2A3580;
+  --blue: #1F6BFF;
+  --blueD: #0B3FBF;
+  --cyan: #00E5FF;
+  --cyanD: #009DB3;
+  --tx: #FFFFFF;
+  --mu: #9AA7D6;
+  --ink: #04122E;
+  --red: #FF3B5C;
+  --redD: #A8153A;
+  --yel: #FFC21A;
+  --yelD: #A87A00;
+  --grn: #1FD18B;
+  --grnD: #0B8A5C;
+  --accent: #00E5FF;
+  --radius-card: 24px;
+  --radius-btn: 16px;
+  --radius-input: 14px;
+  --nav-height: 76px;
+  color-scheme: dark;
+}
+
+/* Mode spécial Yandere (activable volontairement sur le profil) */
+[data-profile-mode="yandere"] {
+  --accent: #FF3B5C;
+  --bd: #6E1C36;
+  --s2: #241022;
+}
+
+/* Mode spécial Hikikomori (minimaliste et discret) */
+[data-profile-mode="hikikomori"] {
+  --accent: #7A86B6;
+  --s1: #0B0F24;
+  --s2: #121734;
+}

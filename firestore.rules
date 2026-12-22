@@ -1,0 +1,136 @@
+rules_version = '2';
+
+// Règles de sécurité Cloud Firestore pour OtakuClash
+// Créées uniquement après la fin du code applicatif.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Vérifie si l'utilisateur authentifié correspond à l'un des deux emails fondateurs
+    function isFounder() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'karlito2best@gmail.com'
+          || request.auth.token.email == 'karlluberisse1308@gmail.com'
+        );
+    }
+
+    function isModeratorOrAbove() {
+      return isFounder()
+        || (
+          isSignedIn()
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['moderator', 'admin', 'owner']
+        );
+    }
+
+    function isBlockedBy(targetUid) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(targetUid)/blocked/$(request.auth.uid));
+    }
+
+    // Profils utilisateurs
+    match /users/{uid} {
+      allow read: if resource.data.isPrivate != true
+        || isOwner(uid)
+        || isModeratorOrAbove();
+
+      allow create: if isOwner(uid)
+        && (
+          !('role' in request.resource.data)
+          || request.resource.data.role == 'user'
+          || isFounder()
+        )
+        && (
+          !('isFounder' in request.resource.data)
+          || request.resource.data.isFounder == isFounder()
+        );
+
+      // Empêche toute auto-élévation de rôle, d'XP ou de badge Fondateur
+      allow update: if isOwner(uid)
+        && !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['role', 'isFounder', 'xp', 'level'])
+        || isFounder();
+
+      allow delete: if isOwner(uid) || isFounder();
+
+      match /blocked/{blockedUid} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    // Publications (lecture ouverte comme demandé, interactions réservées aux comptes connectés)
+    match /posts/{postId} {
+      allow read: if resource.data.isPrivate != true
+        || isOwner(resource.data.authorUid)
+        || isModeratorOrAbove();
+
+      allow create: if isSignedIn()
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.type in ['quiz', 'video', 'image', 'citation']
+        && request.resource.data.language is string;
+
+      allow update: if isOwner(resource.data.authorUid)
+        || isModeratorOrAbove();
+
+      allow delete: if isOwner(resource.data.authorUid)
+        || isModeratorOrAbove();
+
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if isSignedIn()
+          && !isBlockedBy(get(/databases/$(database)/documents/posts/$(postId)).data.authorUid);
+        allow delete: if isOwner(resource.data.authorUid) || isModeratorOrAbove();
+      }
+
+      match /likes/{uid} {
+        allow read: if true;
+        allow write: if isOwner(uid);
+      }
+    }
+
+    // Groupes et messages communautaires
+    match /groups/{groupId} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow update, delete: if isOwner(resource.data.ownerUid) || isModeratorOrAbove();
+
+      match /messages/{messageId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn()
+          && request.resource.data.authorUid == request.auth.uid;
+        // Retrait autorisé par l'auteur ou suppression par modération
+        allow update, delete: if isOwner(resource.data.authorUid) || isModeratorOrAbove();
+      }
+    }
+
+    // Transactions XP et statistiques de modération : lecture contrôlée, écriture réservée serveur/fondateur
+    match /xp_transactions/{txId} {
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isModeratorOrAbove());
+      allow write: if isFounder();
+    }
+
+    match /mod_stats/{modUid} {
+      allow read: if isModeratorOrAbove();
+      allow write: if isFounder();
+    }
+
+    match /reports/{reportId} {
+      allow create: if isSignedIn();
+      allow read, update, delete: if isModeratorOrAbove();
+    }
+
+    // Refus par défaut pour toute autre collection
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

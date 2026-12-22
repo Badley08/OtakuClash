@@ -1,0 +1,35 @@
+import { createRouter, createWebHistory } from 'vue-router'
+
+import HomePage from '@/pages/HomePage.vue'
+import ExplorePage from '@/pages/ExplorePage.vue'
+import ChatsPage from '@/pages/ChatsPage.vue'
+import ProfilePage from '@/pages/ProfilePage.vue'
+import SettingsPage from '@/pages/SettingsPage.vue'
+import PrivacyPolicyPage from '@/pages/legal/PrivacyPolicyPage.vue'
+import DmcaPage from '@/pages/legal/DmcaPage.vue'
+import NotFoundPage from '@/pages/errors/NotFoundPage.vue'
+import ForbiddenPage from '@/pages/errors/ForbiddenPage.vue'
+import BadGatewayPage from '@/pages/errors/BadGatewayPage.vue'
+
+// Routage principal (navigation ouverte en lecture, pages d'erreur 404/403/502 et légales)
+const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: '/', name: 'home', component: HomePage },
+    { path: '/explore', name: 'explore', component: ExplorePage },
+    { path: '/chats', name: 'chats', component: ChatsPage },
+    { path: '/profile', name: 'profile', component: ProfilePage },
+    { path: '/settings', name: 'settings', component: SettingsPage },
+    { path: '/privacy', name: 'privacy', component: PrivacyPolicyPage },
+    { path: '/dmca', name: 'dmca', component: DmcaPage },
+    { path: '/403', name: 'error-403', component: ForbiddenPage },
+    { path: '/502', name: 'error-502', component: BadGatewayPage },
+    { path: '/404', name: 'error-404', component: NotFoundPage },
+    { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundPage },
+  ],
+  scrollBehavior() {
+    return { top: 0 }
+  },
+})
+
+export default router

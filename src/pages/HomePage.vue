@@ -1,0 +1,145 @@
+<script setup>
+import { computed } from 'vue'
+import { Sparkles, LogIn, Globe, X } from 'lucide-vue-next'
+import PostCard from '@/components/posts/PostCard.vue'
+import { usePostsStore } from '@/stores/posts.js'
+import { useSettingsStore } from '@/stores/settings.js'
+import { useAuthStore } from '@/stores/auth.js'
+import { translate } from '@/i18n/index.js'
+
+// Page d'accueil : fil ouvert en lecture sans compte (connexion requise pour interagir)
+const postsStore = usePostsStore()
+const settings = useSettingsStore()
+const auth = useAuthStore()
+
+const TYPE_FILTERS = [
+  { id: 'all', label: 'common.all' },
+  { id: 'quiz', label: 'post.quiz' },
+  { id: 'citation', label: 'post.citation' },
+  { id: 'image', label: 'post.image' },
+  { id: 'video', label: 'post.video' },
+]
+
+const feedPosts = computed(() => postsStore.filteredFeed(settings.contentLanguages))
+
+function selectHashtag(tag) {
+  postsStore.activeHashtag = postsStore.activeHashtag === tag ? '' : tag
+}
+</script>
+
+<template>
+  <section class="oc-container grid gap-4">
+    <!-- En-tête simple (sans barre de navigation dupliquée) -->
+    <header class="flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div
+          class="w-10 h-10 rounded-xl grid place-items-center shrink-0"
+          style="
+            background: linear-gradient(135deg, var(--blue), var(--cyan));
+            box-shadow: 0 3px 0 var(--blueD);
+            color: var(--ink);
+          "
+        >
+          <Sparkles :size="20" :stroke-width="2.5" />
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-extrabold text-white leading-tight">OtakuClash</h1>
+          <p class="text-xs font-semibold" style="color: var(--mu);">{{ translate('home.subtitle') }}</p>
+        </div>
+      </div>
+
+      <button
+        v-if="!auth.isAuthenticated"
+        type="button"
+        class="oc-btn oc-btn-cyan py-2.5 px-4 text-xs sm:text-sm"
+        @click="auth.openAuthModal('login')"
+      >
+        <LogIn :size="15" />
+        <span>{{ translate('common.login') }}</span>
+      </button>
+    </header>
+
+    <!-- Bandeau discret pour les visiteurs non connectés -->
+    <div
+      v-if="!auth.isAuthenticated"
+      class="oc-card px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+      style="background: linear-gradient(135deg, rgba(31, 107, 255, 0.16), rgba(0, 229, 255, 0.08));"
+    >
+      <p class="text-xs sm:text-sm font-semibold" style="color: var(--tx);">
+        {{ translate('common.guestNotice') }}
+      </p>
+      <button
+        type="button"
+        class="text-xs font-extrabold underline cursor-pointer"
+        style="color: var(--cyan);"
+        @click="auth.openAuthModal('signup')"
+      >
+        {{ translate('common.signup') }}
+      </button>
+    </div>
+
+    <!-- Filtres par type de publication + préférence de langue -->
+    <div class="flex items-center gap-2 overflow-x-auto oc-no-scrollbar pb-1">
+      <button
+        v-for="filter in TYPE_FILTERS"
+        :key="filter.id"
+        type="button"
+        class="oc-chip"
+        :class="{ 'oc-chip-active': postsStore.activeType === filter.id }"
+        @click="postsStore.activeType = filter.id"
+      >
+        {{ translate(filter.label) }}
+      </button>
+
+      <button
+        v-if="settings.contentLanguages.length > 0"
+        type="button"
+        class="oc-chip ml-auto"
+        :class="{ 'oc-chip-active': postsStore.respectLanguagePrefs }"
+        @click="postsStore.respectLanguagePrefs = !postsStore.respectLanguagePrefs"
+      >
+        <Globe :size="13" />
+        <span>
+          {{
+            postsStore.respectLanguagePrefs
+              ? translate('home.filterPrefs')
+              : translate('home.filterAllLangs')
+          }}
+        </span>
+      </button>
+    </div>
+
+    <!-- Hashtag actif -->
+    <div v-if="postsStore.activeHashtag" class="flex items-center gap-2">
+      <button type="button" class="oc-chip oc-chip-active" @click="postsStore.activeHashtag = ''">
+        #{{ postsStore.activeHashtag }}
+        <X :size="13" />
+      </button>
+    </div>
+
+    <!-- Liste des publications -->
+    <div v-if="feedPosts.length" class="grid gap-4">
+      <PostCard
+        v-for="post in feedPosts"
+        :key="post.id"
+        :post="post"
+        @hashtag="selectHashtag"
+      />
+    </div>
+
+    <div v-else class="oc-card p-10 text-center grid gap-3 justify-items-center">
+      <p class="font-bold text-white">{{ translate('home.empty') }}</p>
+      <button
+        type="button"
+        class="oc-btn oc-btn-ghost text-xs"
+        @click="
+          postsStore.activeType = 'all';
+          postsStore.activeHashtag = '';
+          postsStore.respectLanguagePrefs = false;
+        "
+      >
+        {{ translate('home.filterAllLangs') }}
+      </button>
+    </div>
+  </section>
+</template>

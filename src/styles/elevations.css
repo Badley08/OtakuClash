@@ -1,0 +1,147 @@
+/* Élévations 3D tactiles fidèles à otaku-clash.pages.dev */
+.oc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--blue);
+  color: var(--tx);
+  box-shadow: 0 5px 0 var(--blueD);
+  border-radius: var(--radius-btn);
+  padding: 12px 20px;
+  font-weight: 800;
+  font-size: 14px;
+  border: 0;
+  cursor: pointer;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+  text-decoration: none;
+}
+
+.oc-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.oc-btn:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 var(--blueD);
+}
+
+.oc-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.oc-btn-cyan {
+  background: var(--cyan);
+  color: var(--ink);
+  box-shadow: 0 5px 0 var(--cyanD);
+}
+
+.oc-btn-cyan:active:not(:disabled) {
+  box-shadow: 0 1px 0 var(--cyanD);
+}
+
+.oc-btn-ghost {
+  background: var(--s2);
+  color: var(--tx);
+  border: 2px solid var(--bd);
+  box-shadow: 0 4px 0 var(--bd);
+}
+
+.oc-btn-ghost:active:not(:disabled) {
+  box-shadow: 0 1px 0 var(--bd);
+}
+
+.oc-btn-danger {
+  background: var(--red);
+  color: var(--tx);
+  box-shadow: 0 5px 0 var(--redD);
+}
+
+.oc-btn-danger:active:not(:disabled) {
+  box-shadow: 0 1px 0 var(--redD);
+}
+
+.oc-btn-success {
+  background: var(--grn);
+  color: var(--ink);
+  box-shadow: 0 5px 0 var(--grnD);
+}
+
+.oc-btn-success:active:not(:disabled) {
+  box-shadow: 0 1px 0 var(--grnD);
+}
+
+.oc-btn-gold {
+  background: var(--yel);
+  color: var(--ink);
+  box-shadow: 0 5px 0 var(--yelD);
+}
+
+.oc-btn-gold:active:not(:disabled) {
+  box-shadow: 0 1px 0 var(--yelD);
+}
+
+.oc-card {
+  background: var(--s1);
+  border: 2px solid var(--bd);
+  border-radius: var(--radius-card);
+  box-shadow: 0 6px 0 rgba(4, 10, 35, 0.72);
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+
+.oc-card-hover:hover {
+  border-color: var(--cyan);
+}
+
+.oc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--s2);
+  border: 2px solid var(--bd);
+  box-shadow: 0 3px 0 rgba(4, 10, 35, 0.55);
+  color: var(--tx);
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.oc-chip:active {
+  transform: translateY(2px);
+}
+
+.oc-chip-active {
+  background: var(--cyan);
+  color: var(--ink);
+  border-color: var(--cyan);
+  box-shadow: 0 3px 0 var(--cyanD);
+}
+
+.oc-input {
+  width: 100%;
+  background: var(--s2);
+  border: 2px solid var(--bd);
+  border-radius: var(--radius-input);
+  padding: 12px 14px;
+  color: var(--tx);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.oc-input::placeholder {
+  color: var(--mu);
+  opacity: 0.75;
+}
+
+.oc-input:focus {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 3px rgba(0, 229, 255, 0.22);
+}

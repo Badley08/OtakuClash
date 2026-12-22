@@ -1,0 +1,9 @@
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: dark --default;
+}
+
+@import "./variables.css";
+@import "./elevations.css";
+@import "./layout.css";
+@import "./animations.css";
