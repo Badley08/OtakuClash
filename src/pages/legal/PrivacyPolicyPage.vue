@@ -77,7 +77,7 @@ const router = useRouter()
         <h2 class="text-base font-extrabold text-white">5. Contact</h2>
         <p>
           Pour toute demande relative à la confidentialité ou à l’accès à tes données :
-          <span class="font-bold text-white">contact@otakuclash.app</span>
+          <span class="font-bold text-white">karlito2best@gmail.com</span>
         </p>
       </section>
     </article>

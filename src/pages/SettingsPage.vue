@@ -128,6 +128,7 @@ function handleTestSound() {
       <div class="flex flex-wrap gap-2">
         <button type="button" class="oc-chip" @click="router.push({ name: 'error-404' })">404</button>
         <button type="button" class="oc-chip" @click="router.push({ name: 'error-403' })">403</button>
+        <button type="button" class="oc-chip" @click="router.push({ name: 'error-429' })">429</button>
         <button type="button" class="oc-chip" @click="router.push({ name: 'error-502' })">502</button>
       </div>
     </div>

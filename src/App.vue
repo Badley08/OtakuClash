@@ -6,6 +6,8 @@ import ToastContainer from '@/components/common/ToastContainer.vue'
 import AuthModal from '@/components/auth/AuthModal.vue'
 import CreatePostModal from '@/components/posts/CreatePostModal.vue'
 import ProductTour from '@/components/tour/ProductTour.vue'
+import StoryViewerModal from '@/components/stories/StoryViewerModal.vue'
+import GlobalErrorOverlay from '@/components/common/GlobalErrorOverlay.vue'
 import { useAuthStore } from '@/stores/auth.js'
 
 // Coquille principale avec une seule barre de navigation placée en bas
@@ -29,7 +31,9 @@ onMounted(() => {
     <BottomNav />
     <AuthModal />
     <CreatePostModal />
+    <StoryViewerModal />
     <ProductTour />
+    <GlobalErrorOverlay />
     <ToastContainer />
   </div>
 </template>

@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
-import { setActiveUiLocale } from '@/i18n/index.js'
+import { detectBrowserLocale, setActiveUiLocale } from '@/i18n/index.js'
 import { MAX_CONTENT_LANGUAGES } from '@/utils/validation.js'
 
 const STORAGE_KEY = 'otakuclash_settings_v1'
@@ -18,7 +18,7 @@ function loadSavedSettings() {
 export const useSettingsStore = defineStore('settings', () => {
   const saved = loadSavedSettings()
 
-  const uiLocale = ref(saved.uiLocale || 'fr')
+  const uiLocale = ref(saved.uiLocale || detectBrowserLocale())
   const contentLanguages = ref(Array.isArray(saved.contentLanguages) ? saved.contentLanguages.slice(0, MAX_CONTENT_LANGUAGES) : [])
   const levelSoundsEnabled = ref(saved.levelSoundsEnabled !== false)
   const profileMode = ref(saved.profileMode || 'standard')

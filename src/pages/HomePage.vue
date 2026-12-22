@@ -2,8 +2,10 @@
 import { computed } from 'vue'
 import { Sparkles, LogIn, Globe, X, HelpCircle } from 'lucide-vue-next'
 import PostCard from '@/components/posts/PostCard.vue'
+import StoriesBar from '@/components/stories/StoriesBar.vue'
 import { usePostsStore } from '@/stores/posts.js'
 import { useSettingsStore } from '@/stores/settings.js'
+import { useSocialStore } from '@/stores/social.js'
 import { useAuthStore } from '@/stores/auth.js'
 import { useTourStore } from '@/stores/tour.js'
 import { translate } from '@/i18n/index.js'
@@ -11,6 +13,7 @@ import { translate } from '@/i18n/index.js'
 // Page d'accueil : fil ouvert en lecture sans compte (connexion requise pour interagir)
 const postsStore = usePostsStore()
 const settings = useSettingsStore()
+const social = useSocialStore()
 const auth = useAuthStore()
 const tour = useTourStore()
 
@@ -22,7 +25,9 @@ const TYPE_FILTERS = [
   { id: 'video', label: 'post.video' },
 ]
 
-const feedPosts = computed(() => postsStore.filteredFeed(settings.contentLanguages))
+const feedPosts = computed(() =>
+  postsStore.filteredFeed(settings.contentLanguages, social.blockedPseudos)
+)
 
 function selectHashtag(tag) {
   postsStore.activeHashtag = postsStore.activeHashtag === tag ? '' : tag
@@ -92,6 +97,9 @@ function selectHashtag(tag) {
         {{ translate('common.signup') }}
       </button>
     </div>
+
+    <!-- Barre de stories temporaires (Instagram Web) -->
+    <StoriesBar />
 
     <!-- Filtres par type de publication + préférence de langue -->
     <div data-tour="feed-filters" class="flex items-center gap-2 overflow-x-auto oc-no-scrollbar pb-1">

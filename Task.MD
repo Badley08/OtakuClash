@@ -1,65 +1,60 @@
-# OtakuClash — Suivi des tâches (`Task.MD`)
+# OtakuClash — Suivi complet des tâches (`Task.MD`)
 
-Ce document suit l'avancement de la réimplémentation d'OtakuClash (Vue 3 + Vite + JS pur + Tailwind CSS + DaisyUI + Firebase + Lingui + Fuse.js).
+Aligné sur `Docs/OtakuClash.md` (Vue 3 + Vite + JS pur + CSS + Tailwind CSS + DaisyUI + Firebase + Cloudinary + Lingui + Fuse.js).
 
-## Règles de projet
-- Zéro TypeScript, zéro React : uniquement JavaScript, Vue 3, CSS, Tailwind CSS et DaisyUI.
-- Palette et élévations 3D fidèles à `otaku-clash.pages.dev` (`#070B1F`, `#0F1635`, `#172050`, `#2A3580`, `#1F6BFF`, `#00E5FF`).
-- Une seule barre de navigation en bas (pas de double navbar haut/bas).
-- Aucune alerte native (`alert()`), uniquement des notifications toast fluides.
-- Navigation libre sans compte obligatoire ; authentification requise uniquement pour interagir (modèle Facebook).
-- Dépendances légères sous licences permissives (MIT / ISC / Apache-2.0). Aucune dépendance GPL.
-- Langues UI/UX : Français (`fr`), Anglais (`en`), Espagnol (`es`) via Lingui.
-- Commentaires neutres et en français.
-- Architecture modulaire (un dossier/fichier par responsabilité).
-- `firestore.rules` créé en toute fin de développement, après l'achèvement de tout le code applicatif.
+## Règles validées
+- Zéro TypeScript, zéro React.
+- Palette et élévations 3D issues de `otaku-clash.pages.dev`.
+- Une seule barre de navigation en bas.
+- Aucune alerte native (`alert()`), uniquement des toasts.
+- Aucune erreur technique/prod exposée dans l'interface : détails dans `console.error`, vues dédiées `403`, `404`, `429`, `502` via `useFirebaseError`.
+- Données de démonstration isolées dans `src/data/seed.js` et chargées via `import.meta.glob` (`src/data/demoLoader.js`) : supprimer `seed.js` n'affecte jamais le fonctionnement de l'app.
+- Upload direct des photos de profil et médias avec compression client avant envoi Cloudinary.
+- Détection automatique de la langue du navigateur + changement manuel (`fr`, `en`, `es`).
 
 ---
 
-## Checklist
+## Phase 1 — Fondations & Sécurité UI
+- [x] `.gitignore`, Git initialisé, commits réguliers
+- [x] Palette 3D `otaku-clash.pages.dev`, Tailwind v4 + DaisyUI 5, une seule navbar en bas
+- [x] Authentification Email + Google étape par étape (`AuthModal.vue`)
+- [x] Onboarding progressif : pseudo → photo compressée Cloudinary → langue UI → langues de contenu (max 3)
+- [x] Product Tour interactif spotlight (`ProductTour.vue`, `tour.js`, `tourSteps.js`)
+- [x] Gestion centralisée des erreurs Firebase (`useFirebaseError.js`, `stores/error.js`, `GlobalErrorOverlay.vue`, pages `403`, `404`, `429`, `502`)
+- [x] Pages légales complètes (`PrivacyPolicyPage.vue`, `DmcaPage.vue`)
+- [x] Badge **Fondateur** vérifié sur les 2 emails autorisés (`founders.js` + `firestore.rules`)
+- [x] `firestore.rules` créé en dernier
 
-### 1. Initialisation & Hygiène
-- [x] Configurer `.gitignore` (incluant `cloud.txt` et `.env*`)
-- [x] Créer `Task.MD`
-- [x] Initialiser le dépôt Git et effectuer les commits après chaque étape majeure
+## Phase 2 — Réseau social façon Instagram Web
+- [x] Fil ouvert en lecture sans compte, connexion requise pour interagir
+- [x] Stories temporaires (barre horizontale, ajout, visionneuse plein écran)
+- [x] Types de publications : `quiz`, `citation` (avec bannières), `image`, `video`
+- [x] Hashtags cliquables et filtrage par langue de contenu
+- [x] Double-clic Like + cœur animé, Enregistrer/Favoris, Partager, Signaler (toast discret)
+- [x] Commentaires avec Likes et Réponses imbriquées
+- [x] Profils publics (`/u/:pseudo`) cliquables depuis les posts et le classement
+- [x] Suivre / Se désabonner & Blocage strict (`« Vous avez été bloqué par cet utilisateur. »`)
+- [x] Upload direct photo de profil avec compression client avant Cloudinary
+- [x] Onglets `Publications` / `Enregistrés` sur le profil personnel
+- [ ] Pagination Firestore temps réel et synchronisation complète des posts/likes/commentaires
+- [ ] Notifications internes complètes (likes, commentaires, mentions, abonnements, niveaux)
 
-### 2. Configuration Technique & Design System
-- [x] Configurer `package.json`, `vite.config.js` et `index.html` (Montserrat + métadonnées)
-- [x] Configurer Lingui (`lingui.config.js` et catalogues `fr`, `en`, `es`)
-- [x] Créer le système de styles CSS modulaire (`variables.css`, `elevations.css`, `layout.css`, `animations.css`)
-- [x] Créer le service de sons de montée de niveau (Web Audio API, désactivable dans les paramètres)
+## Phase 3 — Explorer & AniList
+- [x] Recherche floue avec `fuse.js` (`src/services/search/fuzzy.js`)
+- [x] Recherche d'œuvres via AniList API (`src/services/anilist/client.js`)
+- [ ] Bibliothèque personnelle complète (À regarder/lire, En cours, Terminé, En pause, À reprendre, Abandonné)
+- [ ] Fiches d'œuvres `#œuvre` intégrées dans les conversations
 
-### 3. Services, Utilitaires & Stores (Pinia)
-- [x] Configurer Firebase (`src/services/firebase/config.js`, `auth.js`, `firestore.js`)
-- [x] Créer le service de recherche floue (`src/services/search/fuzzy.js` avec Fuse.js)
-- [x] Créer les utilitaires (`xp.js`, `founders.js`, `validation.js`, `formatters.js`, `cloudinary.js`)
-- [x] Créer les données de démonstration locales (`src/data/seed.js`, `src/data/emojis.js`)
-- [x] Créer les stores Pinia (`auth.js`, `toast.js`, `settings.js`, `posts.js`, `chats.js`, `xp.js`)
+## Phase 4 — Forums, Groupes & Messagerie
+- [x] Discussions de groupe avec sélecteur d'emojis PC léger (`EmojiPicker.vue`)
+- [x] Retrait pour tous < 15s / suppression locale > 15s
+- [ ] Messagerie privée individuelle + messages vocaux
+- [ ] Forums structurés par catégories et gestion avancée des membres/admins de groupe
 
-### 4. Composants UI Réutilisables
-- [x] Barre de navigation unique en bas (`BottomNav.vue`)
-- [x] Système de toasts (`ToastContainer.vue`)
-- [x] Modale d'authentification / onboarding (`AuthModal.vue` — Email + Google, pseudo, avatar, langue UI, langues de contenu)
-- [x] Sélecteur d'emojis adapté PC/mobile (`EmojiPicker.vue`, zéro dépendance lourde)
-- [x] Modale de création de publication (`CreatePostModal.vue` — quiz, vidéo, image, citation avec bannière, hashtags, langue)
-- [x] Cartes de publication dédiées par type (`PostCard.vue`, `QuizCard.vue`, `CitationBanner.vue`, `MediaPost.vue`)
+## Phase 5 — XP, Progression & Classements
+- [x] Formule de niveau, 3 familles de rangs (Lettres, Compétitif, RPG), sons Web Audio désactivables
+- [x] Classement XP dans Explorer
+- [ ] Quêtes (quotidiennes/hebdo/mensuelles/annuelles), badges et transactions XP côté serveur
 
-### 5. Pages Principales
-- [x] Fil d'actualité (`HomePage.vue`) avec filtrage par langue de contenu et hashtags
-- [x] Explorer & Recherche (`ExplorePage.vue`) avec Fuse.js et intégration AniList API
-- [x] Discussions / Groupes (`ChatsPage.vue`) avec emojis PC, retrait < 15s / suppression locale > 15s
-- [x] Profil (`ProfilePage.vue`) avec badge **Fondateur**, rangs (Lettres, Compétitif, RPG), modes spéciaux
-- [x] Paramètres (`SettingsPage.vue`) — langue UI, langues de contenu (max 3), sons de niveau, liens légaux et erreurs
-
-### 6. Pages d'Erreur & Pages Légales
-- [x] Page `404` (`NotFoundPage.vue`)
-- [x] Page `403` (`ForbiddenPage.vue`)
-- [x] Page `502` (`BadGatewayPage.vue`)
-- [x] Politique de confidentialité complète (`PrivacyPolicyPage.vue`)
-- [x] Politique DMCA & droits d'auteur (`DmcaPage.vue`)
-
-### 7. Finalisation & Sécurité
-- [x] Rédiger `firestore.rules` (vérification des 2 emails fondateurs, rôles, blocages, XP, confidentialité)
-- [x] Ajouter la connexion/inscription étape par étape et le Product Tour interactif (`ProductTour.vue`, `tour.js`, `tourSteps.js`)
-- [x] Terminer `npm install`, lancer `npm run dev` et vérifier `npm run build`
-- [x] Effectuer le commit Git final du code source
+## Phase 6 — Administration & Modération
+- [ ] Espace modération / administration desktop (`mod_stats`, gestion signalements, journal d'audit)

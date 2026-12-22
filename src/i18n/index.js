@@ -15,14 +15,28 @@ export const SUPPORTED_UI_LOCALES = [
   { code: 'es', label: 'Español' },
 ]
 
+// Détecte automatiquement la langue préférée du navigateur lors de la première visite
+export function detectBrowserLocale() {
+  if (typeof navigator === 'undefined') return 'fr'
+  const candidates = Array.isArray(navigator.languages) && navigator.languages.length
+    ? navigator.languages
+    : [navigator.language || 'fr']
+
+  for (const raw of candidates) {
+    const base = String(raw || '').toLowerCase().split('-')[0]
+    if (CATALOGS[base]) return base
+  }
+  return 'en'
+}
+
 export const i18n = setupI18n({
-  locale: 'fr',
+  locale: detectBrowserLocale(),
   messages: CATALOGS,
 })
 
 // Active dynamiquement la langue de l'interface dans Lingui et sur le document HTML
 export function setActiveUiLocale(locale) {
-  const safeLocale = CATALOGS[locale] ? locale : 'fr'
+  const safeLocale = CATALOGS[locale] ? locale : detectBrowserLocale()
   i18n.activate(safeLocale)
   if (typeof document !== 'undefined') {
     document.documentElement.lang = safeLocale

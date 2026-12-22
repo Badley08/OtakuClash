@@ -1,13 +1,13 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { SEED_GROUPS } from '@/data/seed.js'
+import { getDemoGroups } from '@/data/demoLoader.js'
 
 const RETRACT_WINDOW_MS = 15000
 
 // Store des groupes et discussions (retrait pour tous < 15s, suppression locale ensuite)
 export const useChatsStore = defineStore('chats', () => {
-  const groups = ref(SEED_GROUPS.map((group) => ({ ...group, messages: [...group.messages] })))
-  const activeGroupId = ref(SEED_GROUPS[0]?.id || '')
+  const groups = ref(getDemoGroups())
+  const activeGroupId = ref(groups.value[0]?.id || '')
 
   const activeGroup = computed(
     () => groups.value.find((group) => group.id === activeGroupId.value) || groups.value[0] || null

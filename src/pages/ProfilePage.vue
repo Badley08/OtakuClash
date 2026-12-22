@@ -1,21 +1,34 @@
 <script setup>
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Settings, LogOut, LogIn, Shield, Award, Sparkles } from 'lucide-vue-next'
+import { Settings, LogOut, LogIn, Shield, Award, Sparkles, Upload, Grid, Bookmark } from 'lucide-vue-next'
 import AvatarBadge from '@/components/common/AvatarBadge.vue'
 import FounderBadge from '@/components/common/FounderBadge.vue'
+import PostCard from '@/components/posts/PostCard.vue'
 import { useAuthStore } from '@/stores/auth.js'
 import { useXpStore } from '@/stores/xp.js'
+import { usePostsStore } from '@/stores/posts.js'
+import { useSocialStore } from '@/stores/social.js'
 import { useSettingsStore } from '@/stores/settings.js'
 import { useToastStore } from '@/stores/toast.js'
 import { getLanguageLabel } from '@/utils/formatters.js'
+import { validateMediaFile } from '@/utils/validation.js'
+import { uploadMediaToCloudinary } from '@/services/cloudinary/upload.js'
 import { translate } from '@/i18n/index.js'
 
-// Page de profil : badge Fondateur, progression XP, trois familles de rangs et modes spéciaux
+// Profil personnel façon Instagram : upload avatar compressé, stats, onglets Publications/Enregistrés
 const router = useRouter()
 const auth = useAuthStore()
 const xpStore = useXpStore()
+const postsStore = usePostsStore()
+const social = useSocialStore()
 const settings = useSettingsStore()
 const toast = useToastStore()
+
+const activeTab = ref('posts') // 'posts' | 'saved'
+const uploadingAvatar = ref(false)
+
+const myPosts = computed(() => postsStore.postsByAuthor(auth.displayName))
 
 const PROFILE_MODES = [
   { id: 'standard', label: 'Standard' },
@@ -23,12 +36,36 @@ const PROFILE_MODES = [
   { id: 'yandere', label: 'Yandere' },
 ]
 
+async function handleAvatarChange(event) {
+  const file = event.target.files?.[0]
+  if (!file) return
+  const check = validateMediaFile(file, 'image')
+  if (!check.ok) {
+    toast.error('Image refusée (JPG, PNG, WebP ou GIF · max 5 Mo).')
+    event.target.value = ''
+    return
+  }
+  uploadingAvatar.value = true
+  try {
+    const result = await uploadMediaToCloudinary(file, 'image', { maxWidth: 512, maxHeight: 512, quality: 0.84 })
+    if (!auth.profile) auth.profile = {}
+    auth.profile.avatarUrl = result.url
+    toast.success('Photo de profil mise à jour.')
+  } catch (error) {
+    console.error('[OtakuClash] Erreur upload photo profil :', error)
+    toast.error(translate('err.502Desc'))
+  } finally {
+    uploadingAvatar.value = false
+  }
+}
+
 async function handleSignOut() {
   try {
     await auth.signOut()
     toast.info('Déconnexion effectuée.')
-  } catch {
-    toast.error('Impossible de vous déconnecter.')
+  } catch (error) {
+    console.error('[OtakuClash] Erreur déconnexion :', error)
+    toast.error(translate('err.502Desc'))
   }
 }
 
@@ -50,11 +87,29 @@ function testLevelUp() {
     <!-- Carte principale du profil -->
     <div class="oc-card p-6 grid gap-5">
       <div class="flex flex-wrap items-center gap-4">
-        <AvatarBadge
-          :name="auth.displayName"
-          :src="auth.profile?.avatarUrl || auth.user?.photoURL || ''"
-          :size="68"
-        />
+        <div class="relative">
+          <AvatarBadge
+            :name="auth.displayName"
+            :src="auth.profile?.avatarUrl || auth.user?.photoURL || ''"
+            :size="72"
+          />
+          <label
+            v-if="auth.isAuthenticated"
+            class="absolute -bottom-1 -right-1 w-7 h-7 rounded-full grid place-items-center cursor-pointer border-2"
+            style="background: var(--cyan); color: var(--ink); border-color: var(--s1);"
+            :title="translate('ig.uploadPhoto')"
+          >
+            <Upload :size="13" />
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              class="hidden"
+              :disabled="uploadingAvatar"
+              @change="handleAvatarChange"
+            />
+          </label>
+        </div>
+
         <div class="flex-1 min-w-[180px] grid gap-1">
           <div class="flex items-center gap-2 flex-wrap">
             <h2 class="text-xl font-extrabold text-white">{{ auth.displayName }}</h2>
@@ -63,6 +118,11 @@ function testLevelUp() {
           <p class="text-xs font-semibold" style="color: var(--mu);">
             {{ auth.user?.email || 'Mode visiteur — connecte-toi pour sauvegarder ton profil.' }}
           </p>
+          <div class="flex items-center gap-4 pt-1 text-xs font-bold">
+            <span><strong class="text-white">{{ myPosts.length }}</strong> {{ translate('ig.postsTab') }}</span>
+            <span><strong class="text-white">{{ social.followingPseudos.length }}</strong> {{ translate('ig.followingCount') }}</span>
+            <span><strong class="text-white">{{ postsStore.savedPosts.length }}</strong> {{ translate('ig.savedTab') }}</span>
+          </div>
           <div class="flex flex-wrap gap-1.5 pt-1">
             <span
               v-for="lang in settings.contentLanguages"
@@ -162,6 +222,42 @@ function testLevelUp() {
             {{ mode.label }}
           </button>
         </div>
+      </div>
+    </div>
+
+    <!-- Onglets Instagram : Publications / Enregistrés -->
+    <div class="flex gap-2">
+      <button
+        type="button"
+        class="oc-chip flex-1 justify-center"
+        :class="{ 'oc-chip-active': activeTab === 'posts' }"
+        @click="activeTab = 'posts'"
+      >
+        <Grid :size="14" />
+        <span>{{ translate('ig.postsTab') }}</span>
+      </button>
+      <button
+        type="button"
+        class="oc-chip flex-1 justify-center"
+        :class="{ 'oc-chip-active': activeTab === 'saved' }"
+        @click="activeTab = 'saved'"
+      >
+        <Bookmark :size="14" />
+        <span>{{ translate('ig.savedTab') }}</span>
+      </button>
+    </div>
+
+    <div v-if="activeTab === 'posts'" class="grid gap-4">
+      <PostCard v-for="post in myPosts" :key="post.id" :post="post" />
+      <div v-if="!myPosts.length" class="oc-card p-8 text-center text-sm font-semibold" style="color: var(--mu);">
+        Aucune publication pour le moment.
+      </div>
+    </div>
+
+    <div v-else class="grid gap-4">
+      <PostCard v-for="post in postsStore.savedPosts" :key="post.id" :post="post" />
+      <div v-if="!postsStore.savedPosts.length" class="oc-card p-8 text-center text-sm font-semibold" style="color: var(--mu);">
+        Aucun contenu enregistré pour le moment.
       </div>
     </div>
   </section>

@@ -66,7 +66,7 @@ const router = useRouter()
         <p>
           En cas de retrait injustifié, l’auteur de la publication peut soumettre une contre-notification
           motivée auprès de l’équipe de modération à :
-          <span class="font-bold text-white">dmca@otakuclash.app</span>
+          <span class="font-bold text-white">karlito2best@gmail.com</span>
         </p>
       </section>
     </article>

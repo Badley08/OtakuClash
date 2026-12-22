@@ -1,13 +1,15 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { X, Mail, Lock, Sparkles, ArrowLeft, ArrowRight, User, Globe, Languages, Image as ImageIcon } from 'lucide-vue-next'
+import { X, Mail, Lock, Sparkles, ArrowLeft, ArrowRight, User, Globe, Languages, Upload } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/auth.js'
 import { useSettingsStore } from '@/stores/settings.js'
 import { useToastStore } from '@/stores/toast.js'
 import { useTourStore } from '@/stores/tour.js'
+import { useFirebaseError } from '@/composables/useFirebaseError.js'
 import { SUPPORTED_UI_LOCALES, translate } from '@/i18n/index.js'
-import { isValidEmail, isValidPseudo, MAX_CONTENT_LANGUAGES } from '@/utils/validation.js'
+import { isValidEmail, isValidPseudo, MAX_CONTENT_LANGUAGES, validateMediaFile } from '@/utils/validation.js'
 import { getLanguageLabel } from '@/utils/formatters.js'
+import { uploadMediaToCloudinary } from '@/services/cloudinary/upload.js'
 import AvatarBadge from '@/components/common/AvatarBadge.vue'
 
 // Modale progressive : une seule étape affichée à la fois (connexion, inscription et onboarding)
@@ -15,6 +17,7 @@ const auth = useAuthStore()
 const settings = useSettingsStore()
 const toast = useToastStore()
 const tour = useTourStore()
+const { handleAuthError } = useFirebaseError()
 
 // Étapes Auth : 1 = Choix (Google ou Email), 2 = Email, 3 = Mot de passe
 const authStep = ref(1)
@@ -85,6 +88,28 @@ function toggleLang(code) {
   selectedContentLangs.value.push(code)
 }
 
+async function handleAvatarUpload(event) {
+  const file = event.target.files?.[0]
+  if (!file) return
+  const check = validateMediaFile(file, 'image')
+  if (!check.ok) {
+    toast.error('Image refusée (JPG, PNG, WebP ou GIF · max 5 Mo).')
+    event.target.value = ''
+    return
+  }
+  busy.value = true
+  try {
+    const result = await uploadMediaToCloudinary(file, 'image', { maxWidth: 512, maxHeight: 512, quality: 0.84 })
+    avatarUrl.value = result.url
+    toast.success('Photo prête et optimisée.')
+  } catch (error) {
+    console.error('[OtakuClash] Erreur upload avatar :', error)
+    toast.error(translate('err.502Desc'))
+  } finally {
+    busy.value = false
+  }
+}
+
 async function handleGoogle() {
   busy.value = true
   try {
@@ -94,7 +119,7 @@ async function handleGoogle() {
       tour.start(false)
     }
   } catch (error) {
-    toast.error(error?.message || 'Connexion Google impossible.')
+    handleAuthError(error)
   } finally {
     busy.value = false
   }
@@ -110,7 +135,7 @@ function nextFromEmail() {
 
 async function handleEmailSubmit() {
   if (password.value.length < 6) {
-    toast.warning('Le mot de passe doit contenir au moins 6 caractères.')
+    toast.warning(translate('err.authWeakPassword'))
     return
   }
 
@@ -126,7 +151,7 @@ async function handleEmailSubmit() {
       tour.start(false)
     }
   } catch (error) {
-    toast.error(error?.message || 'Authentification impossible.')
+    handleAuthError(error)
   } finally {
     busy.value = false
   }
@@ -359,21 +384,28 @@ async function handleOnboardingFinish() {
             </button>
           </form>
 
-          <!-- Étape 2 : Photo de profil -->
+          <!-- Étape 2 : Photo de profil (compression + upload direct Cloudinary) -->
           <form v-else-if="onboardingStep === 2" class="grid gap-4 oc-animate-in" @submit.prevent="nextOnboardingStep">
             <div class="flex flex-col items-center gap-3 py-2">
-              <AvatarBadge :name="pseudo || 'Otaku'" :src="avatarUrl" :size="76" />
+              <AvatarBadge :name="pseudo || 'Otaku'" :src="avatarUrl" :size="84" />
               <p class="text-xs font-semibold text-center" style="color: var(--mu);">
-                Ajoute une photo de profil ou laisse vide pour garder tes initiales.
+                Importe directement une photo (compressée automatiquement avant envoi) ou garde tes initiales.
               </p>
+
+              <label class="oc-btn oc-btn-ghost text-xs cursor-pointer">
+                <Upload :size="15" />
+                <span>{{ busy ? translate('ig.compressing') : translate('ig.uploadPhoto') }}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  class="hidden"
+                  :disabled="busy"
+                  @change="handleAvatarUpload"
+                />
+              </label>
             </div>
 
-            <label class="grid gap-1.5 text-xs font-bold" style="color: var(--mu);">
-              <span class="flex items-center gap-1.5"><ImageIcon :size="14" /> {{ translate('auth.avatarUrl') }}</span>
-              <input v-model="avatarUrl" type="url" class="oc-input" placeholder="https://..." />
-            </label>
-
-            <button type="submit" class="oc-btn oc-btn-cyan w-full">
+            <button type="submit" class="oc-btn oc-btn-cyan w-full" :disabled="busy">
               <span>Continuer</span>
               <ArrowRight :size="16" />
             </button>

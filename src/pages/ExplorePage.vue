@@ -1,19 +1,23 @@
 <script setup>
 import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { Search, Trophy, ExternalLink } from 'lucide-vue-next'
 import PostCard from '@/components/posts/PostCard.vue'
 import FounderBadge from '@/components/common/FounderBadge.vue'
 import { usePostsStore } from '@/stores/posts.js'
 import { useToastStore } from '@/stores/toast.js'
 import { searchAniListMedia } from '@/services/anilist/client.js'
-import { SEED_LEADERBOARD } from '@/data/seed.js'
+import { getDemoLeaderboard } from '@/data/demoLoader.js'
 import { translate } from '@/i18n/index.js'
 
 // Page Explorer : recherche floue Fuse.js sur les posts + recherche AniList + classement XP
+const route = useRoute()
+const router = useRouter()
 const postsStore = usePostsStore()
 const toast = useToastStore()
 
-const query = ref('')
+const leaderboard = getDemoLeaderboard()
+const query = ref(String(route.query.q || ''))
 const anilistResults = ref([])
 const loadingAniList = ref(false)
 
@@ -126,10 +130,11 @@ function handleHashtagClick(tag) {
 
         <div class="grid gap-2">
           <div
-            v-for="(entry, index) in SEED_LEADERBOARD"
+            v-for="(entry, index) in leaderboard"
             :key="entry.pseudo"
-            class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border"
+            class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border cursor-pointer hover:brightness-110 transition"
             style="background: var(--s2); border-color: var(--bd);"
+            @click="router.push({ name: 'user-profile', params: { pseudo: entry.pseudo } })"
           >
             <div class="flex items-center gap-2.5 min-w-0">
               <span class="font-extrabold text-xs w-5 text-center" style="color: var(--cyan);">

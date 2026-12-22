@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue'
-import { Heart, MessageCircle, Share2, Send, Globe } from 'lucide-vue-next'
+import { useRouter } from 'vue-router'
+import { Heart, MessageCircle, Share2, Send, Globe, Bookmark, Flag, CornerDownRight } from 'lucide-vue-next'
 import AvatarBadge from '@/components/common/AvatarBadge.vue'
 import FounderBadge from '@/components/common/FounderBadge.vue'
 import QuizCard from '@/components/posts/QuizCard.vue'
@@ -16,13 +17,14 @@ import { formatRelativeTime, getLanguageLabel } from '@/utils/formatters.js'
 import { isFounderEmail } from '@/utils/founders.js'
 import { translate } from '@/i18n/index.js'
 
-// Carte unifiée de publication (quiz, vidéo, image ou citation)
+// Carte publication façon Instagram : profil cliquable, double-clic like, favoris, commentaires likables + réponses et signalement
 const props = defineProps({
   post: { type: Object, required: true },
 })
 
 const emit = defineEmits(['hashtag'])
 
+const router = useRouter()
 const postsStore = usePostsStore()
 const auth = useAuthStore()
 const xpStore = useXpStore()
@@ -32,9 +34,17 @@ const { requireAuth } = useAuthGuard()
 
 const commentsOpen = ref(false)
 const commentDraft = ref('')
+const replyTargetId = ref(null)
+const replyDraft = ref('')
+const heartBurst = ref(false)
 
 const showFounderBadge = () =>
   Boolean(props.post.author?.isFounder || isFounderEmail(props.post.author?.email))
+
+function openAuthorProfile() {
+  if (!props.post.author?.pseudo) return
+  router.push({ name: 'user-profile', params: { pseudo: props.post.author.pseudo } })
+}
 
 function handleLike() {
   requireAuth(() => {
@@ -45,8 +55,27 @@ function handleLike() {
   })
 }
 
-function handleToggleComments() {
-  commentsOpen.value = !commentsOpen.value
+function handleDoubleTapLike() {
+  requireAuth(() => {
+    postsStore.toggleLike(props.post.id, true)
+    heartBurst.value = true
+    setTimeout(() => {
+      heartBurst.value = false
+    }, 650)
+  })
+}
+
+function handleSave() {
+  requireAuth(() => {
+    const saved = postsStore.toggleSave(props.post.id)
+    toast.info(saved ? translate('ig.saved') : 'Retiré des favoris.')
+  })
+}
+
+function handleReport() {
+  requireAuth(() => {
+    toast.info(translate('ig.reported'))
+  })
 }
 
 function handleCommentSubmit() {
@@ -59,15 +88,35 @@ function handleCommentSubmit() {
   })
 }
 
+function handleCommentLike(commentId) {
+  requireAuth(() => {
+    postsStore.toggleCommentLike(props.post.id, commentId)
+  })
+}
+
+function openReply(commentId) {
+  replyTargetId.value = replyTargetId.value === commentId ? null : commentId
+  replyDraft.value = ''
+}
+
+function submitReply(commentId) {
+  if (!replyDraft.value.trim()) return
+  requireAuth(() => {
+    postsStore.addCommentReply(props.post.id, commentId, auth.displayName, replyDraft.value)
+    replyDraft.value = ''
+    replyTargetId.value = null
+  })
+}
+
 async function handleShare() {
-  const shareText = `${props.post.title} — OtakuClash`
+  const shareUrl = `${window.location.origin}/?post=${props.post.id}`
   try {
     if (navigator.clipboard) {
-      await navigator.clipboard.writeText(shareText)
+      await navigator.clipboard.writeText(shareUrl)
     }
     toast.success('Lien de partage copié.')
   } catch {
-    toast.info(shareText)
+    toast.info(shareUrl)
   }
 }
 
@@ -82,13 +131,19 @@ function postTypeLabel(type) {
 
 <template>
   <article class="oc-card oc-card-hover p-4 sm:p-5 grid gap-4 oc-animate-in">
-    <!-- En-tête auteur -->
+    <!-- En-tête auteur cliquable -->
     <header class="flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
+      <button
+        type="button"
+        class="flex items-center gap-3 min-w-0 text-left cursor-pointer group"
+        @click="openAuthorProfile"
+      >
         <AvatarBadge :name="post.author?.pseudo || 'Otaku'" :src="post.author?.avatarUrl || ''" :size="40" />
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="font-extrabold text-sm text-white truncate">{{ post.author?.pseudo }}</span>
+            <span class="font-extrabold text-sm text-white truncate group-hover:underline">
+              {{ post.author?.pseudo }}
+            </span>
             <FounderBadge v-if="showFounderBadge()" compact />
             <span
               class="text-[11px] font-bold px-2 py-0.5 rounded-full"
@@ -101,11 +156,11 @@ function postTypeLabel(type) {
             {{ formatRelativeTime(post.createdAt, settings.uiLocale) }}
           </p>
         </div>
-      </div>
+      </button>
 
       <div class="flex items-center gap-1.5 shrink-0">
         <span
-          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold border"
+          class="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold border"
           style="background: var(--s2); border-color: var(--bd); color: var(--mu);"
         >
           <Globe :size="11" />
@@ -117,6 +172,15 @@ function postTypeLabel(type) {
         >
           {{ postTypeLabel(post.type) }}
         </span>
+        <button
+          type="button"
+          class="p-1.5 rounded-lg opacity-65 hover:opacity-100 cursor-pointer"
+          style="color: var(--mu);"
+          :title="translate('ig.report')"
+          @click="handleReport"
+        >
+          <Flag :size="14" />
+        </button>
       </div>
     </header>
 
@@ -128,12 +192,27 @@ function postTypeLabel(type) {
       </p>
     </div>
 
-    <!-- Contenu spécifique selon le type -->
-    <QuizCard v-if="post.type === 'quiz' && post.quiz" :post-id="post.id" :quiz="post.quiz" />
-    <CitationBanner v-else-if="post.type === 'citation' && post.citation" :citation="post.citation" />
-    <MediaPost v-else-if="(post.type === 'image' || post.type === 'video') && post.media" :type="post.type" :media="post.media" />
+    <!-- Contenu spécifique avec double-clic like façon Instagram -->
+    <div class="relative select-none" @dblclick="handleDoubleTapLike">
+      <QuizCard v-if="post.type === 'quiz' && post.quiz" :post-id="post.id" :quiz="post.quiz" />
+      <CitationBanner v-else-if="post.type === 'citation' && post.citation" :citation="post.citation" />
+      <MediaPost
+        v-else-if="(post.type === 'image' || post.type === 'video') && post.media"
+        :type="post.type"
+        :media="post.media"
+      />
 
-    <!-- Hashtags -->
+      <Transition name="oc-toast">
+        <div
+          v-if="heartBurst"
+          class="absolute inset-0 flex items-center justify-center pointer-events-none z-20"
+        >
+          <Heart :size="76" fill="#FF3B5C" color="#FF3B5C" class="drop-shadow-2xl" />
+        </div>
+      </Transition>
+    </div>
+
+    <!-- Hashtags cliquables -->
     <div v-if="post.hashtags?.length" class="flex flex-wrap gap-1.5">
       <button
         v-for="tag in post.hashtags"
@@ -147,7 +226,7 @@ function postTypeLabel(type) {
       </button>
     </div>
 
-    <!-- Actions -->
+    <!-- Barre d'actions Instagram -->
     <footer class="flex items-center justify-between gap-2 pt-2 border-t" style="border-color: var(--bd);">
       <div class="flex items-center gap-4">
         <button
@@ -156,7 +235,7 @@ function postTypeLabel(type) {
           :style="{ color: post.likedByMe ? 'var(--red)' : 'var(--mu)' }"
           @click="handleLike"
         >
-          <Heart :size="18" :fill="post.likedByMe ? 'currentColor' : 'none'" />
+          <Heart :size="19" :fill="post.likedByMe ? 'currentColor' : 'none'" />
           <span>{{ post.likes }}</span>
         </button>
 
@@ -164,34 +243,95 @@ function postTypeLabel(type) {
           type="button"
           class="inline-flex items-center gap-1.5 font-bold text-sm cursor-pointer transition"
           style="color: var(--mu);"
-          @click="handleToggleComments"
+          @click="commentsOpen = !commentsOpen"
         >
-          <MessageCircle :size="18" />
+          <MessageCircle :size="19" />
           <span>{{ post.comments?.length || 0 }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 font-bold text-sm cursor-pointer transition"
+          style="color: var(--mu);"
+          @click="handleShare"
+        >
+          <Share2 :size="18" />
         </button>
       </div>
 
       <button
         type="button"
         class="inline-flex items-center gap-1.5 font-bold text-sm cursor-pointer transition"
-        style="color: var(--mu);"
-        @click="handleShare"
+        :style="{ color: post.savedByMe ? 'var(--cyan)' : 'var(--mu)' }"
+        :title="post.savedByMe ? translate('ig.saved') : translate('ig.save')"
+        @click="handleSave"
       >
-        <Share2 :size="17" />
+        <Bookmark :size="19" :fill="post.savedByMe ? 'currentColor' : 'none'" />
       </button>
     </footer>
 
-    <!-- Commentaires -->
+    <!-- Commentaires likables + réponses imbriquées -->
     <div v-if="commentsOpen" class="grid gap-3 pt-2 border-t" style="border-color: var(--bd);">
-      <div v-if="post.comments?.length" class="grid gap-2">
+      <div v-if="post.comments?.length" class="grid gap-2.5">
         <div
           v-for="comment in post.comments"
           :key="comment.id"
-          class="rounded-xl px-3.5 py-2.5 text-sm"
+          class="rounded-xl px-3.5 py-2.5 text-sm grid gap-2"
           style="background: var(--s2);"
         >
-          <span class="font-extrabold text-white mr-2">{{ comment.author }}</span>
-          <span style="color: var(--mu);">{{ comment.text }}</span>
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <button
+                type="button"
+                class="font-extrabold text-white mr-2 cursor-pointer hover:underline"
+                @click="router.push({ name: 'user-profile', params: { pseudo: comment.author } })"
+              >
+                {{ comment.author }}
+              </button>
+              <span style="color: var(--mu);">{{ comment.text }}</span>
+            </div>
+
+            <button
+              type="button"
+              class="inline-flex items-center gap-1 text-xs font-bold shrink-0 cursor-pointer"
+              :style="{ color: comment.likedByMe ? 'var(--red)' : 'var(--mu)' }"
+              @click="handleCommentLike(comment.id)"
+            >
+              <Heart :size="13" :fill="comment.likedByMe ? 'currentColor' : 'none'" />
+              <span v-if="comment.likes">{{ comment.likes }}</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 text-[11px] font-bold w-fit cursor-pointer"
+            style="color: var(--cyan);"
+            @click="openReply(comment.id)"
+          >
+            <CornerDownRight :size="12" />
+            <span>{{ translate('ig.reply') }}</span>
+          </button>
+
+          <!-- Réponses -->
+          <div v-if="comment.replies?.length" class="grid gap-1.5 pl-3 border-l-2" style="border-color: var(--bd);">
+            <div v-for="reply in comment.replies" :key="reply.id" class="text-xs">
+              <span class="font-extrabold text-white mr-1.5">{{ reply.author }}</span>
+              <span style="color: var(--mu);">{{ reply.text }}</span>
+            </div>
+          </div>
+
+          <!-- Saisie de réponse -->
+          <form v-if="replyTargetId === comment.id" class="flex items-center gap-2" @submit.prevent="submitReply(comment.id)">
+            <input
+              v-model="replyDraft"
+              type="text"
+              class="oc-input py-1.5 text-xs"
+              :placeholder="`${translate('ig.reply')} à ${comment.author}…`"
+            />
+            <button type="submit" class="oc-btn oc-btn-cyan py-1.5 px-3 text-xs shrink-0">
+              <Send :size="13" />
+            </button>
+          </form>
         </div>
       </div>
 
