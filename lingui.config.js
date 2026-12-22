@@ -11,6 +11,5 @@ export default defineConfig({
       include: ['src'],
     },
   ],
-  format: 'po',
   extractors: [createVueExtractor()],
 })
