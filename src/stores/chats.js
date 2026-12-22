@@ -52,11 +52,26 @@ export const useChatsStore = defineStore('chats', () => {
     return 'deleted_local'
   }
 
+  function createGroup({ name, description, language = 'fr' }) {
+    const group = {
+      id: `grp-${Date.now()}`,
+      name,
+      description,
+      language,
+      membersCount: 1,
+      messages: [],
+    }
+    groups.value.unshift(group)
+    activeGroupId.value = group.id
+    return group
+  }
+
   return {
     groups,
     activeGroupId,
     activeGroup,
     selectGroup,
+    createGroup,
     sendMessage,
     canRetractMessage,
     retractOrDeleteMessage,

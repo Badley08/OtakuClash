@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
-import { Sparkles, LogIn, Globe, X, HelpCircle } from 'lucide-vue-next'
+import { Sparkles, LogIn, Globe, X, HelpCircle, Search } from 'lucide-vue-next'
+import { useRouter } from 'vue-router'
 import PostCard from '@/components/posts/PostCard.vue'
 import StoriesBar from '@/components/stories/StoriesBar.vue'
 import { usePostsStore } from '@/stores/posts.js'
@@ -11,6 +12,7 @@ import { useTourStore } from '@/stores/tour.js'
 import { translate } from '@/i18n/index.js'
 
 // Page d'accueil : fil ouvert en lecture sans compte (connexion requise pour interagir)
+const router = useRouter()
 const postsStore = usePostsStore()
 const settings = useSettingsStore()
 const social = useSocialStore()
@@ -56,6 +58,17 @@ function selectHashtag(tag) {
       </div>
 
       <div class="flex items-center gap-2">
+        <button
+          type="button"
+          class="w-10 h-10 rounded-xl grid place-items-center cursor-pointer border-2"
+          style="background: var(--s2); border-color: var(--bd); color: var(--cyan);"
+          aria-label="Rechercher un utilisateur ou un hashtag"
+          title="Rechercher"
+          @click="router.push({ name: 'explore', query: { tab: 'users' } })"
+        >
+          <Search :size="18" />
+        </button>
+
         <button
           type="button"
           class="w-10 h-10 rounded-xl grid place-items-center cursor-pointer border-2"

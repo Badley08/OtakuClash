@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { Smile, Send, Trash2, Undo2 } from 'lucide-vue-next'
 import EmojiPicker from '@/components/chat/EmojiPicker.vue'
 import FounderBadge from '@/components/common/FounderBadge.vue'
@@ -12,6 +13,7 @@ import { formatRelativeTime } from '@/utils/formatters.js'
 import { translate } from '@/i18n/index.js'
 
 // Salon de discussion de groupe avec sélecteur d'emojis PC et retrait < 15s
+const router = useRouter()
 const chatsStore = useChatsStore()
 const auth = useAuthStore()
 const toast = useToastStore()
@@ -75,7 +77,13 @@ function handleRemove(message) {
         :class="msg.authorUid === currentUid ? 'ml-auto items-end' : 'items-start'"
       >
         <div class="flex items-center gap-1.5 text-[11px] font-bold" style="color: var(--mu);">
-          <span class="text-white">{{ msg.author }}</span>
+          <button
+            type="button"
+            class="text-white hover:underline cursor-pointer"
+            @click="router.push({ name: 'user-profile', params: { pseudo: msg.author } })"
+          >
+            {{ msg.author }}
+          </button>
           <FounderBadge v-if="msg.isFounder" compact />
           <span>· {{ formatRelativeTime(msg.createdAt, settings.uiLocale) }}</span>
         </div>
