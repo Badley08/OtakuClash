@@ -26,6 +26,7 @@ function handleCreateClick() {
   <nav class="oc-bottom-nav" aria-label="Navigation principale">
     <button
       type="button"
+      data-tour="nav-feed"
       class="oc-nav-item"
       :class="{ 'oc-nav-item-active': isActive('home') }"
       @click="router.push({ name: 'home' })"
@@ -36,6 +37,7 @@ function handleCreateClick() {
 
     <button
       type="button"
+      data-tour="nav-explore"
       class="oc-nav-item"
       :class="{ 'oc-nav-item-active': isActive('explore') }"
       @click="router.push({ name: 'explore' })"
@@ -46,6 +48,7 @@ function handleCreateClick() {
 
     <button
       type="button"
+      data-tour="nav-create"
       class="oc-nav-item oc-nav-create"
       :aria-label="translate('nav.create')"
       @click="handleCreateClick"
@@ -55,6 +58,7 @@ function handleCreateClick() {
 
     <button
       type="button"
+      data-tour="nav-chats"
       class="oc-nav-item"
       :class="{ 'oc-nav-item-active': isActive('chats') }"
       @click="router.push({ name: 'chats' })"
@@ -65,6 +69,7 @@ function handleCreateClick() {
 
     <button
       type="button"
+      data-tour="nav-profile"
       class="oc-nav-item"
       :class="{ 'oc-nav-item-active': isActive('profile') || isActive('settings') }"
       @click="router.push({ name: 'profile' })"

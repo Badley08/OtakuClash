@@ -1,8 +1,9 @@
 <script setup>
 import { useRouter } from 'vue-router'
-import { ArrowLeft, Volume2, VolumeX, Globe, FileText, ShieldAlert, AlertOctagon } from 'lucide-vue-next'
+import { ArrowLeft, Volume2, VolumeX, Globe, FileText, ShieldAlert, AlertOctagon, Compass } from 'lucide-vue-next'
 import { useSettingsStore } from '@/stores/settings.js'
 import { useToastStore } from '@/stores/toast.js'
+import { useTourStore } from '@/stores/tour.js'
 import { SUPPORTED_UI_LOCALES, translate } from '@/i18n/index.js'
 import { getLanguageLabel } from '@/utils/formatters.js'
 import { playLevelUpSound } from '@/services/audio/sounds.js'
@@ -11,6 +12,7 @@ import { playLevelUpSound } from '@/services/audio/sounds.js'
 const router = useRouter()
 const settings = useSettingsStore()
 const toast = useToastStore()
+const tour = useTourStore()
 
 const CONTENT_LANG_OPTIONS = ['fr', 'en', 'es', 'ja', 'de', 'pt']
 
@@ -128,6 +130,17 @@ function handleTestSound() {
         <button type="button" class="oc-chip" @click="router.push({ name: 'error-403' })">403</button>
         <button type="button" class="oc-chip" @click="router.push({ name: 'error-502' })">502</button>
       </div>
+    </div>
+
+    <!-- Relancer le Product Tour -->
+    <div class="oc-card p-5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2 text-sm font-extrabold text-white">
+        <Compass :size="17" style="color: var(--cyan);" />
+        <span>{{ translate('tour.restart') }}</span>
+      </div>
+      <button type="button" class="oc-btn oc-btn-cyan py-2 px-4 text-xs" @click="tour.start(true)">
+        Démarrer
+      </button>
     </div>
   </section>
 </template>

@@ -1,16 +1,18 @@
 <script setup>
 import { computed } from 'vue'
-import { Sparkles, LogIn, Globe, X } from 'lucide-vue-next'
+import { Sparkles, LogIn, Globe, X, HelpCircle } from 'lucide-vue-next'
 import PostCard from '@/components/posts/PostCard.vue'
 import { usePostsStore } from '@/stores/posts.js'
 import { useSettingsStore } from '@/stores/settings.js'
 import { useAuthStore } from '@/stores/auth.js'
+import { useTourStore } from '@/stores/tour.js'
 import { translate } from '@/i18n/index.js'
 
 // Page d'accueil : fil ouvert en lecture sans compte (connexion requise pour interagir)
 const postsStore = usePostsStore()
 const settings = useSettingsStore()
 const auth = useAuthStore()
+const tour = useTourStore()
 
 const TYPE_FILTERS = [
   { id: 'all', label: 'common.all' },
@@ -48,15 +50,28 @@ function selectHashtag(tag) {
         </div>
       </div>
 
-      <button
-        v-if="!auth.isAuthenticated"
-        type="button"
-        class="oc-btn oc-btn-cyan py-2.5 px-4 text-xs sm:text-sm"
-        @click="auth.openAuthModal('login')"
-      >
-        <LogIn :size="15" />
-        <span>{{ translate('common.login') }}</span>
-      </button>
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          class="w-10 h-10 rounded-xl grid place-items-center cursor-pointer border-2"
+          style="background: var(--s2); border-color: var(--bd); color: var(--cyan);"
+          :aria-label="translate('tour.restart')"
+          :title="translate('tour.restart')"
+          @click="tour.start(true)"
+        >
+          <HelpCircle :size="18" />
+        </button>
+
+        <button
+          v-if="!auth.isAuthenticated"
+          type="button"
+          class="oc-btn oc-btn-cyan py-2.5 px-4 text-xs sm:text-sm"
+          @click="auth.openAuthModal('login')"
+        >
+          <LogIn :size="15" />
+          <span>{{ translate('common.login') }}</span>
+        </button>
+      </div>
     </header>
 
     <!-- Bandeau discret pour les visiteurs non connectés -->
@@ -79,7 +94,7 @@ function selectHashtag(tag) {
     </div>
 
     <!-- Filtres par type de publication + préférence de langue -->
-    <div class="flex items-center gap-2 overflow-x-auto oc-no-scrollbar pb-1">
+    <div data-tour="feed-filters" class="flex items-center gap-2 overflow-x-auto oc-no-scrollbar pb-1">
       <button
         v-for="filter in TYPE_FILTERS"
         :key="filter.id"

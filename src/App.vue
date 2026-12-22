@@ -5,6 +5,7 @@ import BottomNav from '@/components/layout/BottomNav.vue'
 import ToastContainer from '@/components/common/ToastContainer.vue'
 import AuthModal from '@/components/auth/AuthModal.vue'
 import CreatePostModal from '@/components/posts/CreatePostModal.vue'
+import ProductTour from '@/components/tour/ProductTour.vue'
 import { useAuthStore } from '@/stores/auth.js'
 
 // Coquille principale avec une seule barre de navigation placée en bas
@@ -28,6 +29,7 @@ onMounted(() => {
     <BottomNav />
     <AuthModal />
     <CreatePostModal />
+    <ProductTour />
     <ToastContainer />
   </div>
 </template>

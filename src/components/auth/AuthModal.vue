@@ -1,17 +1,25 @@
 <script setup>
-import { ref, watch } from 'vue'
-import { X, Mail, Lock, Sparkles } from 'lucide-vue-next'
+import { computed, ref, watch } from 'vue'
+import { X, Mail, Lock, Sparkles, ArrowLeft, ArrowRight, User, Globe, Languages, Image as ImageIcon } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/auth.js'
 import { useSettingsStore } from '@/stores/settings.js'
 import { useToastStore } from '@/stores/toast.js'
+import { useTourStore } from '@/stores/tour.js'
 import { SUPPORTED_UI_LOCALES, translate } from '@/i18n/index.js'
 import { isValidEmail, isValidPseudo, MAX_CONTENT_LANGUAGES } from '@/utils/validation.js'
 import { getLanguageLabel } from '@/utils/formatters.js'
+import AvatarBadge from '@/components/common/AvatarBadge.vue'
 
-// Modale d'authentification (Email + Google) suivie de l'onboarding complet
+// Modale progressive : une seule étape affichée à la fois (connexion, inscription et onboarding)
 const auth = useAuthStore()
 const settings = useSettingsStore()
 const toast = useToastStore()
+const tour = useTourStore()
+
+// Étapes Auth : 1 = Choix (Google ou Email), 2 = Email, 3 = Mot de passe
+const authStep = ref(1)
+// Étapes Onboarding : 1 = Pseudo, 2 = Photo de profil, 3 = Langue UI, 4 = Langues de contenu
+const onboardingStep = ref(1)
 
 const email = ref('')
 const password = ref('')
@@ -27,6 +35,8 @@ watch(
   () => auth.modalOpen,
   (isOpen) => {
     if (isOpen) {
+      authStep.value = 1
+      onboardingStep.value = 1
       selectedUiLang.value = settings.uiLocale
       selectedContentLangs.value = [...settings.contentLanguages]
       pseudo.value = auth.profile?.pseudo || auth.user?.displayName?.replace(/\s+/g, '_') || ''
@@ -34,6 +44,33 @@ watch(
     }
   }
 )
+
+watch(
+  () => auth.modalMode,
+  (mode) => {
+    if (mode === 'onboarding') {
+      onboardingStep.value = 1
+    } else {
+      authStep.value = 1
+    }
+  }
+)
+
+const totalSteps = computed(() => (auth.modalMode === 'onboarding' ? 4 : 3))
+const currentStepNumber = computed(() =>
+  auth.modalMode === 'onboarding' ? onboardingStep.value : authStep.value
+)
+const progressPercent = computed(() =>
+  Math.round((currentStepNumber.value / totalSteps.value) * 100)
+)
+
+function goBack() {
+  if (auth.modalMode === 'onboarding') {
+    if (onboardingStep.value > 1) onboardingStep.value -= 1
+  } else {
+    if (authStep.value > 1) authStep.value -= 1
+  }
+}
 
 function toggleLang(code) {
   const index = selectedContentLangs.value.indexOf(code)
@@ -54,6 +91,7 @@ async function handleGoogle() {
     await auth.signInGoogle()
     if (auth.modalMode !== 'onboarding') {
       toast.success('Connexion réussie.')
+      tour.start(false)
     }
   } catch (error) {
     toast.error(error?.message || 'Connexion Google impossible.')
@@ -62,11 +100,15 @@ async function handleGoogle() {
   }
 }
 
-async function handleEmailSubmit() {
+function nextFromEmail() {
   if (!isValidEmail(email.value)) {
     toast.warning('Adresse email invalide.')
     return
   }
+  authStep.value = 3
+}
+
+async function handleEmailSubmit() {
   if (password.value.length < 6) {
     toast.warning('Le mot de passe doit contenir au moins 6 caractères.')
     return
@@ -76,10 +118,12 @@ async function handleEmailSubmit() {
   try {
     if (auth.modalMode === 'signup') {
       await auth.signUpEmail(email.value, password.value)
-      toast.success('Compte créé. Personnalise ton profil.')
+      onboardingStep.value = 1
+      toast.success('Compte créé. Passons à la personnalisation.')
     } else {
       await auth.signInEmail(email.value, password.value)
       toast.success('Connexion réussie.')
+      tour.start(false)
     }
   } catch (error) {
     toast.error(error?.message || 'Authentification impossible.')
@@ -88,11 +132,22 @@ async function handleEmailSubmit() {
   }
 }
 
-async function handleOnboardingSubmit() {
-  if (!isValidPseudo(pseudo.value)) {
-    toast.warning('Pseudo invalide (3 à 24 caractères : lettres, chiffres, _, ., -).')
-    return
+function nextOnboardingStep() {
+  if (onboardingStep.value === 1) {
+    if (!isValidPseudo(pseudo.value)) {
+      toast.warning('Pseudo invalide (3 à 24 caractères : lettres, chiffres, _, ., -).')
+      return
+    }
   }
+  if (onboardingStep.value === 3) {
+    settings.setUiLocale(selectedUiLang.value)
+  }
+  if (onboardingStep.value < 4) {
+    onboardingStep.value += 1
+  }
+}
+
+async function handleOnboardingFinish() {
   busy.value = true
   try {
     await auth.completeOnboarding({
@@ -101,7 +156,11 @@ async function handleOnboardingSubmit() {
       uiLocale: selectedUiLang.value,
       contentLanguages: selectedContentLangs.value,
     })
-    toast.success('Profil prêt ! Bienvenue sur OtakuClash.')
+    toast.success('Profil prêt ! Découvre maintenant OtakuClash.')
+    // Lancement automatique du Product Tour après inscription complète
+    setTimeout(() => {
+      tour.start(true)
+    }, 300)
   } catch (error) {
     toast.error(error?.message || 'Impossible de finaliser le profil.')
   } finally {
@@ -115,129 +174,271 @@ async function handleOnboardingSubmit() {
     <div
       v-if="auth.modalOpen"
       class="fixed inset-0 z-[100] flex items-center justify-center p-4"
-      style="background: rgba(3, 6, 21, 0.82); backdrop-filter: blur(8px);"
+      style="background: rgba(3, 6, 21, 0.84); backdrop-filter: blur(8px);"
       @click.self="auth.closeAuthModal()"
     >
       <div class="oc-card w-full max-w-md max-h-[90vh] overflow-y-auto p-6 grid gap-5 oc-animate-pop">
+        <!-- En-tête + bouton retour + fermer -->
         <div class="flex items-center justify-between gap-3">
-          <h2 class="text-xl font-extrabold text-white">
-            <span v-if="auth.modalMode === 'onboarding'">{{ translate('auth.titleOnboarding') }}</span>
-            <span v-else-if="auth.modalMode === 'signup'">{{ translate('auth.titleSignup') }}</span>
-            <span v-else>{{ translate('auth.titleLogin') }}</span>
-          </h2>
+          <div class="flex items-center gap-2 min-w-0">
+            <button
+              v-if="currentStepNumber > 1"
+              type="button"
+              class="w-9 h-9 rounded-xl grid place-items-center cursor-pointer shrink-0"
+              style="background: var(--s2); border: 2px solid var(--bd);"
+              :aria-label="translate('common.back')"
+              @click="goBack"
+            >
+              <ArrowLeft :size="16" />
+            </button>
+            <div class="min-w-0">
+              <h2 class="text-lg font-extrabold text-white truncate">
+                <span v-if="auth.modalMode === 'onboarding'">{{ translate('auth.titleOnboarding') }}</span>
+                <span v-else-if="auth.modalMode === 'signup'">{{ translate('auth.titleSignup') }}</span>
+                <span v-else>{{ translate('auth.titleLogin') }}</span>
+              </h2>
+              <p class="text-[11px] font-bold" style="color: var(--cyan);">
+                Étape {{ currentStepNumber }} / {{ totalSteps }}
+              </p>
+            </div>
+          </div>
+
           <button
             type="button"
-            class="w-9 h-9 rounded-xl grid place-items-center cursor-pointer"
+            class="w-9 h-9 rounded-xl grid place-items-center cursor-pointer shrink-0"
             style="background: var(--s2); border: 2px solid var(--bd);"
+            :aria-label="translate('common.close')"
             @click="auth.closeAuthModal()"
           >
             <X :size="18" />
           </button>
         </div>
 
-        <!-- Étape 1 : Connexion ou inscription -->
-        <template v-if="auth.modalMode !== 'onboarding'">
-          <button
-            type="button"
-            class="oc-btn oc-btn-cyan w-full"
-            :disabled="busy"
-            @click="handleGoogle"
-          >
-            <Sparkles :size="17" />
-            <span>{{ translate('auth.google') }}</span>
-          </button>
+        <!-- Barre de progression douce -->
+        <div class="w-full h-1.5 rounded-full overflow-hidden" style="background: var(--s2);">
+          <div
+            class="h-full rounded-full transition-all duration-300 ease-out"
+            :style="{
+              width: `${progressPercent}%`,
+              background: 'linear-gradient(90deg, var(--blue), var(--cyan))',
+            }"
+          ></div>
+        </div>
 
-          <div class="flex items-center gap-3 text-xs font-bold uppercase" style="color: var(--mu);">
-            <span class="h-px flex-1" style="background: var(--bd);"></span>
-            <span>ou</span>
-            <span class="h-px flex-1" style="background: var(--bd);"></span>
+        <!-- PARCOURS CONNEXION / INSCRIPTION ÉTAPE PAR ÉTAPE -->
+        <template v-if="auth.modalMode !== 'onboarding'">
+          <!-- Étape 1 : Choix de la méthode -->
+          <div v-if="authStep === 1" class="grid gap-3 oc-animate-in">
+            <button
+              type="button"
+              class="oc-btn oc-btn-cyan w-full"
+              :disabled="busy"
+              @click="handleGoogle"
+            >
+              <Sparkles :size="17" />
+              <span>{{ translate('auth.google') }}</span>
+            </button>
+
+            <div class="flex items-center gap-3 text-xs font-bold uppercase" style="color: var(--mu);">
+              <span class="h-px flex-1" style="background: var(--bd);"></span>
+              <span>ou</span>
+              <span class="h-px flex-1" style="background: var(--bd);"></span>
+            </div>
+
+            <button
+              type="button"
+              class="oc-btn oc-btn-ghost w-full"
+              @click="authStep = 2"
+            >
+              <Mail :size="17" />
+              <span>Continuer avec un email</span>
+            </button>
+
+            <p class="text-center text-xs font-semibold pt-2" style="color: var(--mu);">
+              <template v-if="auth.modalMode === 'login'">
+                Pas encore de compte ?
+                <button
+                  type="button"
+                  class="font-extrabold underline cursor-pointer ml-1"
+                  style="color: var(--cyan);"
+                  @click="auth.modalMode = 'signup'"
+                >
+                  {{ translate('common.signup') }}
+                </button>
+              </template>
+              <template v-else>
+                Déjà inscrit ?
+                <button
+                  type="button"
+                  class="font-extrabold underline cursor-pointer ml-1"
+                  style="color: var(--cyan);"
+                  @click="auth.modalMode = 'login'"
+                >
+                  {{ translate('common.login') }}
+                </button>
+              </template>
+            </p>
           </div>
 
-          <form class="grid gap-3" @submit.prevent="handleEmailSubmit">
-            <label class="grid gap-1.5 text-xs font-bold" style="color: var(--mu);">
-              <span class="flex items-center gap-1.5"><Mail :size="13" /> {{ translate('auth.email') }}</span>
-              <input v-model="email" type="email" class="oc-input" required autocomplete="email" />
+          <!-- Étape 2 : Email uniquement -->
+          <form v-else-if="authStep === 2" class="grid gap-4 oc-animate-in" @submit.prevent="nextFromEmail">
+            <label class="grid gap-2 text-sm font-bold text-white">
+              <span class="flex items-center gap-2">
+                <Mail :size="16" style="color: var(--cyan);" />
+                {{ translate('auth.email') }}
+              </span>
+              <input
+                v-model="email"
+                type="email"
+                class="oc-input"
+                placeholder="ex: otaku@email.com"
+                required
+                autofocus
+                autocomplete="email"
+              />
             </label>
 
-            <label class="grid gap-1.5 text-xs font-bold" style="color: var(--mu);">
-              <span class="flex items-center gap-1.5"><Lock :size="13" /> {{ translate('auth.password') }}</span>
-              <input v-model="password" type="password" class="oc-input" required autocomplete="current-password" />
-            </label>
-
-            <button type="submit" class="oc-btn w-full mt-1" :disabled="busy">
-              {{ auth.modalMode === 'signup' ? translate('common.signup') : translate('common.login') }}
+            <button type="submit" class="oc-btn oc-btn-cyan w-full">
+              <span>Continuer</span>
+              <ArrowRight :size="16" />
             </button>
           </form>
 
-          <p class="text-center text-xs font-semibold" style="color: var(--mu);">
-            <template v-if="auth.modalMode === 'login'">
-              Pas encore de compte ?
-              <button
-                type="button"
-                class="font-extrabold underline cursor-pointer ml-1"
-                style="color: var(--cyan);"
-                @click="auth.modalMode = 'signup'"
-              >
-                {{ translate('common.signup') }}
-              </button>
-            </template>
-            <template v-else>
-              Déjà inscrit ?
-              <button
-                type="button"
-                class="font-extrabold underline cursor-pointer ml-1"
-                style="color: var(--cyan);"
-                @click="auth.modalMode = 'login'"
-              >
-                {{ translate('common.login') }}
-              </button>
-            </template>
-          </p>
+          <!-- Étape 3 : Mot de passe uniquement -->
+          <form v-else class="grid gap-4 oc-animate-in" @submit.prevent="handleEmailSubmit">
+            <p class="text-xs font-semibold px-3 py-2 rounded-xl" style="background: var(--s2); color: var(--mu);">
+              Compte : <span class="text-white font-bold">{{ email }}</span>
+            </p>
+
+            <label class="grid gap-2 text-sm font-bold text-white">
+              <span class="flex items-center gap-2">
+                <Lock :size="16" style="color: var(--cyan);" />
+                {{ translate('auth.password') }}
+              </span>
+              <input
+                v-model="password"
+                type="password"
+                class="oc-input"
+                placeholder="Minimum 6 caractères"
+                required
+                autofocus
+                autocomplete="current-password"
+              />
+            </label>
+
+            <button type="submit" class="oc-btn oc-btn-cyan w-full" :disabled="busy">
+              {{ auth.modalMode === 'signup' ? translate('common.signup') : translate('common.login') }}
+            </button>
+          </form>
         </template>
 
-        <!-- Étape 2 : Onboarding (pseudo, photo, langue UI, langues de contenu) -->
-        <form v-else class="grid gap-4" @submit.prevent="handleOnboardingSubmit">
-          <label class="grid gap-1.5 text-xs font-bold" style="color: var(--mu);">
-            <span>{{ translate('auth.pseudo') }}</span>
-            <input v-model="pseudo" type="text" class="oc-input" placeholder="Ex: Sora_Otaku" required />
-          </label>
+        <!-- PARCOURS ONBOARDING ÉTAPE PAR ÉTAPE -->
+        <template v-else>
+          <!-- Étape 1 : Pseudo -->
+          <form v-if="onboardingStep === 1" class="grid gap-4 oc-animate-in" @submit.prevent="nextOnboardingStep">
+            <label class="grid gap-2 text-sm font-bold text-white">
+              <span class="flex items-center gap-2">
+                <User :size="16" style="color: var(--cyan);" />
+                Choisis ton pseudo
+              </span>
+              <input
+                v-model="pseudo"
+                type="text"
+                class="oc-input"
+                placeholder="Ex: Sora_Otaku"
+                required
+                autofocus
+              />
+            </label>
+            <p class="text-xs" style="color: var(--mu);">
+              3 à 24 caractères (lettres, chiffres, _, . ou -).
+            </p>
+            <button type="submit" class="oc-btn oc-btn-cyan w-full">
+              <span>Continuer</span>
+              <ArrowRight :size="16" />
+            </button>
+          </form>
 
-          <label class="grid gap-1.5 text-xs font-bold" style="color: var(--mu);">
-            <span>{{ translate('auth.avatarUrl') }}</span>
-            <input v-model="avatarUrl" type="url" class="oc-input" placeholder="https://..." />
-          </label>
-
-          <label class="grid gap-1.5 text-xs font-bold" style="color: var(--mu);">
-            <span>{{ translate('auth.uiLang') }}</span>
-            <select v-model="selectedUiLang" class="oc-input">
-              <option v-for="loc in SUPPORTED_UI_LOCALES" :key="loc.code" :value="loc.code">
-                {{ loc.label }}
-              </option>
-            </select>
-          </label>
-
-          <div class="grid gap-2">
-            <span class="text-xs font-bold" style="color: var(--mu);">
-              {{ translate('auth.contentLangs') }}
-            </span>
-            <div class="flex flex-wrap gap-2">
-              <button
-                v-for="code in CONTENT_LANG_OPTIONS"
-                :key="code"
-                type="button"
-                class="oc-chip"
-                :class="{ 'oc-chip-active': selectedContentLangs.includes(code) }"
-                @click="toggleLang(code)"
-              >
-                {{ getLanguageLabel(code) }}
-              </button>
+          <!-- Étape 2 : Photo de profil -->
+          <form v-else-if="onboardingStep === 2" class="grid gap-4 oc-animate-in" @submit.prevent="nextOnboardingStep">
+            <div class="flex flex-col items-center gap-3 py-2">
+              <AvatarBadge :name="pseudo || 'Otaku'" :src="avatarUrl" :size="76" />
+              <p class="text-xs font-semibold text-center" style="color: var(--mu);">
+                Ajoute une photo de profil ou laisse vide pour garder tes initiales.
+              </p>
             </div>
+
+            <label class="grid gap-1.5 text-xs font-bold" style="color: var(--mu);">
+              <span class="flex items-center gap-1.5"><ImageIcon :size="14" /> {{ translate('auth.avatarUrl') }}</span>
+              <input v-model="avatarUrl" type="url" class="oc-input" placeholder="https://..." />
+            </label>
+
+            <button type="submit" class="oc-btn oc-btn-cyan w-full">
+              <span>Continuer</span>
+              <ArrowRight :size="16" />
+            </button>
+          </form>
+
+          <!-- Étape 3 : Langue de l'interface -->
+          <div v-else-if="onboardingStep === 3" class="grid gap-4 oc-animate-in">
+            <div class="grid gap-2">
+              <span class="flex items-center gap-2 text-sm font-bold text-white">
+                <Globe :size="16" style="color: var(--cyan);" />
+                {{ translate('auth.uiLang') }}
+              </span>
+              <div class="grid gap-2">
+                <button
+                  v-for="loc in SUPPORTED_UI_LOCALES"
+                  :key="loc.code"
+                  type="button"
+                  class="w-full text-left px-4 py-3 rounded-xl border-2 font-bold text-sm cursor-pointer transition"
+                  :style="
+                    selectedUiLang === loc.code
+                      ? 'background: var(--s2); border-color: var(--cyan); color: var(--cyan);'
+                      : 'background: var(--bg); border-color: var(--bd); color: var(--tx);'
+                  "
+                  @click="selectedUiLang = loc.code; settings.setUiLocale(loc.code)"
+                >
+                  {{ loc.label }}
+                </button>
+              </div>
+            </div>
+
+            <button type="button" class="oc-btn oc-btn-cyan w-full" @click="nextOnboardingStep">
+              <span>Continuer</span>
+              <ArrowRight :size="16" />
+            </button>
           </div>
 
-          <button type="submit" class="oc-btn oc-btn-cyan w-full" :disabled="busy">
-            {{ translate('auth.finishOnboarding') }}
-          </button>
-        </form>
+          <!-- Étape 4 : Langues de contenu -->
+          <div v-else class="grid gap-4 oc-animate-in">
+            <div class="grid gap-2">
+              <span class="flex items-center gap-2 text-sm font-bold text-white">
+                <Languages :size="16" style="color: var(--cyan);" />
+                {{ translate('auth.contentLangs') }}
+              </span>
+              <p class="text-xs" style="color: var(--mu);">
+                Tu peux ne rien sélectionner pour tout voir, ou choisir jusqu’à 3 langues.
+              </p>
+              <div class="flex flex-wrap gap-2 pt-1">
+                <button
+                  v-for="code in CONTENT_LANG_OPTIONS"
+                  :key="code"
+                  type="button"
+                  class="oc-chip"
+                  :class="{ 'oc-chip-active': selectedContentLangs.includes(code) }"
+                  @click="toggleLang(code)"
+                >
+                  {{ getLanguageLabel(code) }}
+                </button>
+              </div>
+            </div>
+
+            <button type="button" class="oc-btn oc-btn-cyan w-full" :disabled="busy" @click="handleOnboardingFinish">
+              <span>{{ translate('auth.finishOnboarding') }}</span>
+            </button>
+          </div>
+        </template>
       </div>
     </div>
   </Transition>

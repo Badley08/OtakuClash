@@ -60,5 +60,6 @@ Ce document suit l'avancement de la réimplémentation d'OtakuClash (Vue 3 + Vit
 
 ### 7. Finalisation & Sécurité
 - [x] Rédiger `firestore.rules` (vérification des 2 emails fondateurs, rôles, blocages, XP, confidentialité)
-- [ ] Libérer de l'espace disque, terminer `npm install` (`ENOSPC` détecté sur le disque), puis lancer `npm run dev` et `npm run build`
+- [x] Ajouter la connexion/inscription étape par étape et le Product Tour interactif (`ProductTour.vue`, `tour.js`, `tourSteps.js`)
+- [ ] Terminer `npm install`, lancer `npm run dev` et vérifier `npm run build`
 - [x] Effectuer le commit Git final du code source
