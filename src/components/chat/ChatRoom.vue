@@ -5,6 +5,7 @@ import { Smile, Send, Paperclip, Pin, X, Info } from 'lucide-vue-next'
 import EmojiPicker from '@/components/chat/EmojiPicker.vue'
 import ChatMessageBubble from '@/components/chat/ChatMessageBubble.vue'
 import GroupInfoDrawer from '@/components/chat/GroupInfoDrawer.vue'
+import MessageActionSheet from '@/components/chat/MessageActionSheet.vue'
 import { useChatsStore } from '@/stores/chats.js'
 import { useAuthStore } from '@/stores/auth.js'
 import { useToastStore } from '@/stores/toast.js'
@@ -27,6 +28,8 @@ const messageDraft = ref('')
 const emojiOpen = ref(false)
 const infoOpen = ref(false)
 const replyTarget = ref(null)
+const actionTarget = ref(null)
+const reactionsByMessage = ref({})
 const uploadingMedia = ref(false)
 const scrollContainer = ref(null)
 
@@ -122,6 +125,23 @@ async function handlePin(message) {
   await chatsStore.togglePinMessage(message)
 }
 
+function handleCopy(message) {
+  if (!message?.text || !navigator.clipboard) return
+  navigator.clipboard.writeText(message.text).then(() => {
+    toast.success('Texte copié.')
+  }).catch(() => {})
+}
+
+function handleReact(message, emoji) {
+  const id = message.id
+  const current = { ...(reactionsByMessage.value[id] || {}) }
+  current[emoji] = (current[emoji] || 0) + 1
+  reactionsByMessage.value = {
+    ...reactionsByMessage.value,
+    [id]: current,
+  }
+}
+
 function openProfile(pseudo) {
   if (pseudo) {
     router.push({ name: 'user-profile', params: { pseudo } })
@@ -191,7 +211,10 @@ function openProfile(pseudo) {
         :can-retract="chatsStore.canRetractMessage(msg, currentUid)"
         :can-pin="iAmAdmin"
         :locale="settings.uiLocale"
+        :reactions="reactionsByMessage[msg.id]"
         @reply="(m) => (replyTarget = m)"
+        @long-press="(m) => (actionTarget = m)"
+        @react="handleReact"
         @pin="handlePin"
         @remove="handleRemove"
         @open-profile="openProfile"
@@ -259,5 +282,18 @@ function openProfile(pseudo) {
     </div>
 
     <GroupInfoDrawer v-if="infoOpen" @close="infoOpen = false" />
+
+    <MessageActionSheet
+      v-if="actionTarget"
+      :message="actionTarget"
+      :can-retract="chatsStore.canRetractMessage(actionTarget, currentUid)"
+      :can-pin="iAmAdmin"
+      @close="actionTarget = null"
+      @reply="(m) => (replyTarget = m)"
+      @pin="handlePin"
+      @copy="handleCopy"
+      @remove="handleRemove"
+      @react="(emoji) => handleReact(actionTarget, emoji)"
+    />
   </div>
 </template>

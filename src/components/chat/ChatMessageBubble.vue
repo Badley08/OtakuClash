@@ -1,27 +1,61 @@
 <script setup>
+import { computed } from 'vue'
 import { Reply, Pin, Undo2, Trash2 } from 'lucide-vue-next'
 import AvatarBadge from '@/components/common/AvatarBadge.vue'
 import FounderBadge from '@/components/common/FounderBadge.vue'
+import { useMessageGestures } from '@/composables/useMessageGestures.js'
 import { formatRelativeTime } from '@/utils/formatters.js'
 import { translate } from '@/i18n/index.js'
 
-// Bulle de message façon WhatsApp Web (réponse citée, média photo/vidéo, actions au survol)
-defineProps({
+// Bulle de message façon WhatsApp Web & Mobile (swipe pour répondre, appui long, réactions)
+const props = defineProps({
   message: { type: Object, required: true },
   isMine: { type: Boolean, default: false },
   canRetract: { type: Boolean, default: false },
   canPin: { type: Boolean, default: false },
   locale: { type: String, default: 'fr' },
+  reactions: { type: Object, default: () => ({}) },
 })
 
-const emit = defineEmits(['reply', 'pin', 'remove', 'open-profile'])
+const emit = defineEmits(['reply', 'pin', 'remove', 'open-profile', 'long-press', 'react'])
+
+const { dragX, onTouchStart, onTouchMove, onTouchEnd, onTouchCancel } = useMessageGestures({
+  onReply: () => {
+    if (!props.message.retracted) emit('reply', props.message)
+  },
+  onLongPress: () => {
+    if (!props.message.retracted) emit('long-press', props.message)
+  },
+})
+
+const reactionEntries = computed(() =>
+  Object.entries(props.reactions || {}).filter(([, count]) => count > 0)
+)
 </script>
 
 <template>
   <div
-    class="flex items-end gap-2 max-w-[86%]"
+    class="relative flex items-end gap-2 max-w-[88%] select-none"
     :class="isMine ? 'ml-auto flex-row-reverse' : 'items-start'"
+    @touchstart.passive="onTouchStart"
+    @touchmove.passive="onTouchMove"
+    @touchend="onTouchEnd"
+    @touchcancel="onTouchCancel"
+    @contextmenu.prevent="!message.retracted && emit('long-press', message)"
   >
+    <!-- Icône de réponse révélée pendant le swipe à droite -->
+    <span
+      v-if="dragX > 12"
+      class="absolute left-0 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full grid place-items-center pointer-events-none"
+      :style="{
+        opacity: Math.min(1, dragX / 55),
+        background: 'var(--s2)',
+        color: 'var(--cyan)',
+      }"
+    >
+      <Reply :size="15" />
+    </span>
+
     <button
       v-if="!isMine"
       type="button"
@@ -32,14 +66,18 @@ const emit = defineEmits(['reply', 'pin', 'remove', 'open-profile'])
     </button>
 
     <div
-      class="rounded-2xl px-3.5 py-2.5 border grid gap-1.5 min-w-[120px] shadow-md"
-      :style="
+      class="relative rounded-2xl px-3.5 py-2.5 border grid gap-1.5 min-w-[120px] shadow-md"
+      :style="[
+        {
+          transform: dragX ? `translateX(${dragX}px)` : 'none',
+          transition: dragX ? 'none' : 'transform 0.18s ease-out',
+        },
         message.retracted
           ? 'background: var(--s2); border-color: var(--bd); color: var(--mu); font-style: italic;'
           : isMine
             ? 'background: linear-gradient(135deg, #0E47B8, #1F6BFF); border-color: rgba(0,229,255,0.45); color: #fff;'
-            : 'background: var(--s2); border-color: var(--bd); color: #fff;'
-      "
+            : 'background: var(--s2); border-color: var(--bd); color: #fff;',
+      ]"
     >
       <!-- Auteur -->
       <div v-if="!isMine && !message.retracted" class="flex items-center gap-1.5 text-[11px] font-extrabold">
@@ -54,7 +92,7 @@ const emit = defineEmits(['reply', 'pin', 'remove', 'open-profile'])
         <FounderBadge v-if="message.isFounder" compact />
       </div>
 
-      <!-- Bloc de réponse citée (style WhatsApp) -->
+      <!-- Bloc de réponse citée -->
       <div
         v-if="message.replyTo && !message.retracted"
         class="rounded-xl px-2.5 py-1.5 text-xs border-l-4"
@@ -88,25 +126,29 @@ const emit = defineEmits(['reply', 'pin', 'remove', 'open-profile'])
         {{ message.retracted ? translate('chats.retractedText') : message.text }}
       </p>
 
-      <!-- Horodatage + actions -->
+      <!-- Pastilles de réactions -->
+      <div v-if="reactionEntries.length" class="flex flex-wrap gap-1 pt-0.5">
+        <button
+          v-for="[emoji, count] in reactionEntries"
+          :key="emoji"
+          type="button"
+          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border cursor-pointer"
+          style="background: rgba(4, 18, 46, 0.72); border-color: var(--bd); color: #fff;"
+          @click="emit('react', message, emoji)"
+        >
+          <span>{{ emoji }}</span>
+          <span>{{ count }}</span>
+        </button>
+      </div>
+
+      <!-- Horodatage + actions desktop -->
       <div class="flex items-center justify-between gap-3 text-[10px] opacity-75 pt-0.5">
         <span>{{ formatRelativeTime(message.createdAt, locale) }}</span>
         <div v-if="!message.retracted" class="flex items-center gap-1.5">
-          <button
-            type="button"
-            class="hover:opacity-100 cursor-pointer"
-            title="Répondre"
-            @click="emit('reply', message)"
-          >
+          <button type="button" class="hover:opacity-100 cursor-pointer" title="Répondre" @click="emit('reply', message)">
             <Reply :size="12" />
           </button>
-          <button
-            v-if="canPin"
-            type="button"
-            class="hover:opacity-100 cursor-pointer"
-            title="Épingler"
-            @click="emit('pin', message)"
-          >
+          <button v-if="canPin" type="button" class="hover:opacity-100 cursor-pointer" title="Épingler" @click="emit('pin', message)">
             <Pin :size="12" />
           </button>
           <button

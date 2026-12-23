@@ -5,6 +5,7 @@ import { ArrowLeft, MessageSquare, Send, Smile, LogIn } from 'lucide-vue-next'
 import AvatarBadge from '@/components/common/AvatarBadge.vue'
 import EmojiPicker from '@/components/chat/EmojiPicker.vue'
 import ChatMessageBubble from '@/components/chat/ChatMessageBubble.vue'
+import MessageActionSheet from '@/components/chat/MessageActionSheet.vue'
 import { useDmStore } from '@/stores/dm.js'
 import { useAuthStore } from '@/stores/auth.js'
 import { useSettingsStore } from '@/stores/settings.js'
@@ -20,6 +21,8 @@ const toast = useToastStore()
 
 const draft = ref('')
 const emojiOpen = ref(false)
+const actionTarget = ref(null)
+const reactionsByMessage = ref({})
 
 const currentUid = computed(() => auth.user?.uid || '')
 const visibleMessages = computed(() =>
@@ -57,6 +60,23 @@ async function handleRemove(message) {
   const res = await dm.removeMessage(message, currentUid.value)
   if (res === 'retracted') toast.info('Message annulé pour les deux participants.')
   else if (res === 'deleted_local') toast.info('Message supprimé de votre vue.')
+}
+
+function handleCopy(message) {
+  if (!message?.text || !navigator.clipboard) return
+  navigator.clipboard.writeText(message.text).then(() => {
+    toast.success('Texte copié.')
+  }).catch(() => {})
+}
+
+function handleReact(message, emoji) {
+  const id = message.id
+  const current = { ...(reactionsByMessage.value[id] || {}) }
+  current[emoji] = (current[emoji] || 0) + 1
+  reactionsByMessage.value = {
+    ...reactionsByMessage.value,
+    [id]: current,
+  }
 }
 </script>
 
@@ -132,6 +152,9 @@ async function handleRemove(message) {
               :can-retract="dm.canRetract(msg, currentUid)"
               :can-pin="false"
               :locale="settings.uiLocale"
+              :reactions="reactionsByMessage[msg.id]"
+              @long-press="(m) => (actionTarget = m)"
+              @react="handleReact"
               @remove="handleRemove"
               @open-profile="(p) => router.push({ name: 'user-profile', params: { pseudo: p } })"
             />
@@ -162,5 +185,16 @@ async function handleRemove(message) {
         </div>
       </div>
     </div>
+
+    <MessageActionSheet
+      v-if="actionTarget"
+      :message="actionTarget"
+      :can-retract="dm.canRetract(actionTarget, currentUid)"
+      :can-pin="false"
+      @close="actionTarget = null"
+      @copy="handleCopy"
+      @remove="handleRemove"
+      @react="(emoji) => handleReact(actionTarget, emoji)"
+    />
   </section>
 </template>
