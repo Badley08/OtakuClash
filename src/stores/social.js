@@ -2,6 +2,8 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { fetchPublicUsers } from '@/services/firebase/firestore.js'
 
+import { firebaseAuth } from '@/services/firebase/config.js'
+
 const SOCIAL_KEY = 'otakuclash_social_v1'
 
 function loadState() {
@@ -61,7 +63,19 @@ export const useSocialStore = defineStore('social', () => {
     return followingPseudos.value.includes(pseudo)
   }
 
-  function toggleFollow(pseudo) {
+  function isSelf(pseudo, uid = '') {
+    const currentUid = firebaseAuth.currentUser?.uid || ''
+    if (uid && currentUid && uid === currentUid) return true
+    const currentUser = users.value.find((u) => u.uid === currentUid)
+    if (currentUser && String(currentUser.pseudo || '').toLowerCase() === String(pseudo || '').toLowerCase()) {
+      return true
+    }
+    return false
+  }
+
+  function toggleFollow(pseudo, targetUid = '') {
+    // Impossible de s'abonner à soi-même
+    if (isSelf(pseudo, targetUid)) return false
     if (isFollowing(pseudo)) {
       followingPseudos.value = followingPseudos.value.filter((item) => item !== pseudo)
       const user = findUserByPseudo(pseudo)
@@ -79,7 +93,9 @@ export const useSocialStore = defineStore('social', () => {
     return blockedPseudos.value.includes(pseudo)
   }
 
-  function toggleBlock(pseudo) {
+  function toggleBlock(pseudo, targetUid = '') {
+    // Impossible de se bloquer soi-même
+    if (isSelf(pseudo, targetUid)) return false
     if (isBlocked(pseudo)) {
       blockedPseudos.value = blockedPseudos.value.filter((item) => item !== pseudo)
     } else {
@@ -113,6 +129,7 @@ export const useSocialStore = defineStore('social', () => {
     activeStory,
     loadRealUsers,
     findUserByPseudo,
+    isSelf,
     isFollowing,
     toggleFollow,
     isBlocked,

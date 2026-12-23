@@ -117,11 +117,14 @@ service cloud.firestore {
       allow delete: if isOwner(resource.data.authorUid) || isModeratorOrAbove();
     }
 
-    // Groupes et messages communautaires
+    // Groupes et messages communautaires (rôles créateur/admin protégés)
     match /groups/{groupId} {
       allow read: if true;
       allow create: if isSignedIn();
-      allow update, delete: if isOwner(resource.data.ownerUid) || isModeratorOrAbove();
+      allow update: if isOwner(resource.data.ownerUid)
+        || (isSignedIn() && request.auth.uid in resource.data.adminUids)
+        || isModeratorOrAbove();
+      allow delete: if isOwner(resource.data.ownerUid) || isModeratorOrAbove();
 
       match /messages/{messageId} {
         allow read: if isSignedIn();

@@ -3,6 +3,8 @@ import { computed, onMounted, ref } from 'vue'
 import { Users, Plus, Search } from 'lucide-vue-next'
 import ChatRoom from '@/components/chat/ChatRoom.vue'
 import { useChatsStore } from '@/stores/chats.js'
+import { useAuthStore } from '@/stores/auth.js'
+import { useSocialStore } from '@/stores/social.js'
 import { useToastStore } from '@/stores/toast.js'
 import { useAuthGuard } from '@/composables/useAuthGuard.js'
 import { fuzzySearchItems } from '@/services/search/fuzzy.js'
@@ -11,6 +13,8 @@ import { translate } from '@/i18n/index.js'
 
 // Page des discussions et groupes communautaires avec recherche et création
 const chatsStore = useChatsStore()
+const auth = useAuthStore()
+const social = useSocialStore()
 const toast = useToastStore()
 const { requireAuth } = useAuthGuard()
 
@@ -27,6 +31,9 @@ onMounted(() => {
   if (!chatsStore.loaded) {
     chatsStore.loadRealGroups()
   }
+  if (!social.usersLoaded) {
+    social.loadRealUsers()
+  }
 })
 
 function openCreateGroup() {
@@ -35,12 +42,14 @@ function openCreateGroup() {
   })
 }
 
-function submitNewGroup() {
+async function submitNewGroup() {
   if (!newGroupName.value.trim()) return
-  chatsStore.createGroup({
+  await chatsStore.createGroup({
     name: newGroupName.value.trim(),
     description: newGroupDesc.value.trim() || 'Nouveau groupe communautaire',
     language: 'fr',
+    creatorPseudo: auth.displayName,
+    creatorAvatar: auth.profile?.avatarUrl || auth.user?.photoURL || '',
   })
   newGroupName.value = ''
   newGroupDesc.value = ''

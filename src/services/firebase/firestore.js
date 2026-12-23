@@ -47,20 +47,21 @@ export async function fetchPublicUsers(maxCount = 50) {
     .filter((user) => user.pseudo)
 }
 
-// Récupère les publications publiques récentes (filtre isPrivate == false requis par les règles)
+// Récupère les publications publiques récentes (tri côté client pour éviter un index composite bloquant)
 export async function fetchRecentPosts(maxCount = 25) {
   const q = query(
     collection(firestoreDb, 'posts'),
     where('isPrivate', '==', false),
-    orderBy('createdAt', 'desc'),
     limit(maxCount)
   )
   const snap = await getDocs(q)
-  return snap.docs.map((item) => ({
-    id: item.id,
-    ...item.data(),
-    createdAt: item.data().createdAt?.toMillis?.() || Date.now(),
-  }))
+  return snap.docs
+    .map((item) => ({
+      id: item.id,
+      ...item.data(),
+      createdAt: item.data().createdAt?.toMillis?.() || Date.now(),
+    }))
+    .sort((a, b) => b.createdAt - a.createdAt)
 }
 
 // Publie un nouveau contenu dans Firestore

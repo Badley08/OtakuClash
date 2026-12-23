@@ -7,6 +7,7 @@ import FounderBadge from '@/components/common/FounderBadge.vue'
 import PostCard from '@/components/posts/PostCard.vue'
 import { useSocialStore } from '@/stores/social.js'
 import { usePostsStore } from '@/stores/posts.js'
+import { useAuthStore } from '@/stores/auth.js'
 import { useToastStore } from '@/stores/toast.js'
 import { useAuthGuard } from '@/composables/useAuthGuard.js'
 import { getRanksFromXp } from '@/utils/xp.js'
@@ -17,6 +18,7 @@ const route = useRoute()
 const router = useRouter()
 const social = useSocialStore()
 const postsStore = usePostsStore()
+const auth = useAuthStore()
 const toast = useToastStore()
 const { requireAuth } = useAuthGuard()
 
@@ -27,16 +29,24 @@ const blocked = computed(() => social.isBlocked(pseudo.value))
 const following = computed(() => social.isFollowing(pseudo.value))
 const ranks = computed(() => getRanksFromXp(user.value?.xp || 0))
 
+const isOwnProfile = computed(
+  () =>
+    (user.value?.uid && auth.user?.uid && user.value.uid === auth.user.uid) ||
+    (auth.isAuthenticated && String(pseudo.value).toLowerCase() === String(auth.displayName).toLowerCase())
+)
+
 function handleFollow() {
   requireAuth(() => {
-    const nowFollowing = social.toggleFollow(pseudo.value)
+    if (isOwnProfile.value) return
+    const nowFollowing = social.toggleFollow(pseudo.value, user.value?.uid)
     toast.success(nowFollowing ? `Tu suis maintenant ${pseudo.value}.` : `Désabonné de ${pseudo.value}.`)
   })
 }
 
 function handleBlock() {
   requireAuth(() => {
-    const nowBlocked = social.toggleBlock(pseudo.value)
+    if (isOwnProfile.value) return
+    const nowBlocked = social.toggleBlock(pseudo.value, user.value?.uid)
     toast.info(nowBlocked ? `${pseudo.value} a été bloqué.` : `${pseudo.value} a été débloqué.`)
   })
 }
@@ -81,7 +91,7 @@ function handleBlock() {
             </div>
           </div>
 
-          <div class="flex flex-wrap gap-2">
+          <div v-if="!isOwnProfile" class="flex flex-wrap gap-2">
             <button
               v-if="!blocked"
               type="button"

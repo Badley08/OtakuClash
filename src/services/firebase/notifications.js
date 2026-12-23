@@ -12,20 +12,21 @@ import {
 } from 'firebase/firestore'
 import { firestoreDb } from './config.js'
 
-// Récupère les notifications d'un utilisateur connecté
+// Récupère les notifications d'un utilisateur connecté (tri côté client sans index composite requis)
 export async function fetchUserNotifications(uid, maxCount = 30) {
   const q = query(
     collection(firestoreDb, 'notifications'),
     where('recipientUid', '==', uid),
-    orderBy('createdAt', 'desc'),
     limit(maxCount)
   )
   const snap = await getDocs(q)
-  return snap.docs.map((item) => ({
-    id: item.id,
-    ...item.data(),
-    createdAt: item.data().createdAt?.toMillis?.() || Date.now(),
-  }))
+  return snap.docs
+    .map((item) => ({
+      id: item.id,
+      ...item.data(),
+      createdAt: item.data().createdAt?.toMillis?.() || Date.now(),
+    }))
+    .sort((a, b) => b.createdAt - a.createdAt)
 }
 
 // Marque une notification comme lue

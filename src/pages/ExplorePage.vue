@@ -128,10 +128,22 @@ async function runAniListSearch() {
   }
 }
 
-function handleFollowUser(pseudo) {
+function isCurrentUser(member) {
+  if (auth.user?.uid && member.uid === auth.user.uid) return true
+  if (auth.isAuthenticated && String(member.pseudo || '').toLowerCase() === String(auth.displayName || '').toLowerCase()) {
+    return true
+  }
+  return false
+}
+
+function handleFollowUser(member) {
   requireAuth(() => {
-    const nowFollowing = social.toggleFollow(pseudo)
-    toast.success(nowFollowing ? `Tu suis maintenant ${pseudo}.` : `Désabonné de ${pseudo}.`)
+    if (isCurrentUser(member)) {
+      toast.warning('Tu ne peux pas t’abonner à ton propre compte.')
+      return
+    }
+    const nowFollowing = social.toggleFollow(member.pseudo, member.uid)
+    toast.success(nowFollowing ? `Tu suis maintenant ${member.pseudo}.` : `Désabonné de ${member.pseudo}.`)
   })
 }
 
@@ -254,16 +266,23 @@ const TABS = [
               </button>
 
               <button
-                v-if="!social.isBlocked(member.pseudo)"
+                v-if="!isCurrentUser(member) && !social.isBlocked(member.pseudo)"
                 type="button"
                 class="oc-btn py-1.5 px-3 text-[11px] shrink-0"
                 :class="social.isFollowing(member.pseudo) ? 'oc-btn-ghost' : 'oc-btn-cyan'"
-                @click="handleFollowUser(member.pseudo)"
+                @click="handleFollowUser(member)"
               >
                 <UserCheck v-if="social.isFollowing(member.pseudo)" :size="13" />
                 <UserPlus v-else :size="13" />
                 <span>{{ social.isFollowing(member.pseudo) ? translate('ig.following') : translate('ig.follow') }}</span>
               </button>
+              <span
+                v-else-if="isCurrentUser(member)"
+                class="text-[11px] font-extrabold px-2.5 py-1 rounded-full shrink-0"
+                style="background: var(--s2); color: var(--cyan);"
+              >
+                Toi
+              </span>
             </div>
           </div>
 
@@ -402,11 +421,11 @@ const TABS = [
                   <span class="font-bold text-sm text-white truncate">{{ entry.pseudo }}</span>
                   <FounderBadge v-if="entry.isFounder" compact />
                 </div>
-                <span class="text-[11px] font-semibold" style="color: var(--mu);">Nv. {{ entry.level }}</span>
+                <span class="text-[11px] font-semibold" style="color: var(--mu);">Nv. {{ entry.level || 1 }}</span>
               </div>
             </div>
             <span class="text-xs font-extrabold shrink-0" style="color: var(--yel);">
-              {{ entry.xp }} XP
+              {{ entry.xp || 0 }} XP
             </span>
           </button>
         </div>
