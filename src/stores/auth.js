@@ -102,6 +102,32 @@ export const useAuthStore = defineStore('auth', () => {
     modalOpen.value = true
   }
 
+  async function updateProfileMode(mode) {
+    const settings = useSettingsStore()
+    const isPrivate = mode === 'hikikomori'
+    settings.setProfileMode(mode)
+
+    if (profile.value) {
+      profile.value = {
+        ...profile.value,
+        profileMode: mode,
+        isPrivate,
+      }
+    }
+
+    if (user.value?.uid) {
+      try {
+        await saveUserProfile(user.value.uid, {
+          profileMode: mode,
+          isPrivate,
+        })
+      } catch (error) {
+        console.error('[OtakuClash] Erreur sauvegarde profileMode :', error)
+        throw error
+      }
+    }
+  }
+
   async function completeOnboarding({ pseudo, avatarUrl, uiLocale, contentLanguages }) {
     const settings = useSettingsStore()
     settings.setUiLocale(uiLocale)
@@ -109,11 +135,13 @@ export const useAuthStore = defineStore('auth', () => {
 
     const payload = {
       pseudo,
+      pseudoLower: pseudo.toLowerCase(),
       avatarUrl: avatarUrl || user.value?.photoURL || '',
       email: user.value?.email || '',
       uiLocale,
       contentLanguages,
       profileMode: settings.profileMode,
+      isPrivate: settings.profileMode === 'hikikomori',
       isFounderClaim: isFounderEmail(user.value?.email),
       onboardingCompleted: true,
     }
@@ -123,8 +151,8 @@ export const useAuthStore = defineStore('auth', () => {
     if (user.value?.uid) {
       try {
         await saveUserProfile(user.value.uid, payload)
-      } catch {
-        // Fallback local en attendant firestore.rules
+      } catch (error) {
+        console.error('[OtakuClash] Erreur onboarding Firestore :', error)
       }
     }
     modalOpen.value = false
@@ -153,6 +181,7 @@ export const useAuthStore = defineStore('auth', () => {
     signInEmail,
     signUpEmail,
     completeOnboarding,
+    updateProfileMode,
     signOut,
   }
 })

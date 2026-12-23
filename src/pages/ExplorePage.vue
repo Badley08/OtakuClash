@@ -17,6 +17,7 @@ import AvatarBadge from '@/components/common/AvatarBadge.vue'
 import FounderBadge from '@/components/common/FounderBadge.vue'
 import { usePostsStore } from '@/stores/posts.js'
 import { useSocialStore } from '@/stores/social.js'
+import { useAuthStore } from '@/stores/auth.js'
 import { useToastStore } from '@/stores/toast.js'
 import { useAuthGuard } from '@/composables/useAuthGuard.js'
 import { fuzzySearchItems } from '@/services/search/fuzzy.js'
@@ -28,11 +29,36 @@ const route = useRoute()
 const router = useRouter()
 const postsStore = usePostsStore()
 const social = useSocialStore()
+const auth = useAuthStore()
 const toast = useToastStore()
 const { requireAuth } = useAuthGuard()
 
+// Liste fusionnée : vrais utilisateurs Firestore + compte connecté s'il est public
+const searchableUsers = computed(() => {
+  const byUid = new Map()
+  for (const member of social.users) {
+    if (member.uid) byUid.set(member.uid, member)
+  }
+  if (auth.user?.uid && auth.profile?.pseudo && auth.profile?.isPrivate !== true) {
+    if (!byUid.has(auth.user.uid)) {
+      byUid.set(auth.user.uid, {
+        uid: auth.user.uid,
+        pseudo: auth.profile.pseudo,
+        email: auth.user.email || '',
+        avatarUrl: auth.profile.avatarUrl || auth.user.photoURL || '',
+        bio: auth.profile.bio || '',
+        xp: auth.profile.xp || 0,
+        level: auth.profile.level || 1,
+        followers: auth.profile.followers || 0,
+        isFounder: auth.isFounder,
+      })
+    }
+  }
+  return Array.from(byUid.values())
+})
+
 const leaderboard = computed(() =>
-  [...social.users]
+  [...searchableUsers.value]
     .sort((a, b) => (b.xp || 0) - (a.xp || 0))
     .slice(0, 10)
 )
@@ -55,7 +81,7 @@ watch(
 )
 
 const matchedUsers = computed(() =>
-  fuzzySearchItems(social.users, query.value, ['pseudo', 'bio', 'favoriteWorks'])
+  fuzzySearchItems(searchableUsers.value, query.value, ['pseudo', 'bio', 'favoriteWorks'])
 )
 
 const matchedPosts = computed(() =>
@@ -230,6 +256,9 @@ const TABS = [
             </div>
           </div>
 
+          <p v-else-if="social.usersError" class="oc-card p-6 text-center text-sm font-semibold" style="color: var(--yel);">
+            Impossible de charger la liste publique des membres pour le moment (vérifie la connexion et les règles Firestore).
+          </p>
           <p v-else class="oc-card p-6 text-center text-sm font-semibold" style="color: var(--mu);">
             Aucun utilisateur trouvé pour « {{ query }} ».
           </p>

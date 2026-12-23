@@ -30,6 +30,8 @@
 /* Mode spécial Yandere (activable volontairement sur le profil) */
 [data-profile-mode="yandere"] {
   --accent: #FF3B5C;
+  --cyan: #FF3B5C;
+  --cyanD: #A8153A;
   --bd: #6E1C36;
   --s2: #241022;
 }

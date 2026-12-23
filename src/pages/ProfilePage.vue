@@ -31,10 +31,38 @@ const uploadingAvatar = ref(false)
 const myPosts = computed(() => postsStore.postsByAuthor(auth.displayName))
 
 const PROFILE_MODES = [
-  { id: 'standard', label: 'Standard' },
-  { id: 'hikikomori', label: 'Hikikomori' },
-  { id: 'yandere', label: 'Yandere' },
+  {
+    id: 'standard',
+    label: 'Standard',
+    badge: 'Public',
+    desc: 'Profil visible dans Explorer et la recherche. Tes publications, stories et statistiques suivent tes paramètres classiques.',
+  },
+  {
+    id: 'hikikomori',
+    label: 'Hikikomori',
+    badge: 'Confidentialité max',
+    desc: 'Inspiré du retrait social : ton profil passe en privé, tes stories, publications et statistiques d’œuvres sont masquées et tu n’apparais plus dans la recherche publique.',
+  },
+  {
+    id: 'yandere',
+    label: 'Yandere',
+    badge: 'Thème visuel',
+    desc: 'Applique une ambiance néon rose/rouge (#FF3B5C) et des bordures spécifiques sur l’interface sans restreindre automatiquement ta visibilité.',
+  },
 ]
+
+const activeModeInfo = computed(
+  () => PROFILE_MODES.find((item) => item.id === settings.profileMode) || PROFILE_MODES[0]
+)
+
+async function handleSelectMode(modeId) {
+  try {
+    await auth.updateProfileMode(modeId)
+    toast.success(`Mode ${activeModeInfo.value.label} enregistré.`)
+  } catch {
+    toast.error(translate('err.502Desc'))
+  }
+}
 
 async function handleAvatarChange(event) {
   const file = event.target.files?.[0]
@@ -198,7 +226,7 @@ function handleSignOut() {
       </div>
 
       <!-- Mode spécial de profil -->
-      <div class="grid gap-2">
+      <div class="grid gap-2.5">
         <h3 class="text-sm font-extrabold text-white flex items-center gap-2">
           <Shield :size="16" style="color: var(--cyan);" />
           {{ translate('profile.mode') }}
@@ -210,10 +238,28 @@ function handleSignOut() {
             type="button"
             class="oc-chip"
             :class="{ 'oc-chip-active': settings.profileMode === mode.id }"
-            @click="settings.setProfileMode(mode.id)"
+            @click="handleSelectMode(mode.id)"
           >
             {{ mode.label }}
           </button>
+        </div>
+
+        <div
+          class="rounded-xl p-3.5 border grid gap-1"
+          style="background: var(--bg); border-color: var(--bd);"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-white">{{ activeModeInfo.label }}</span>
+            <span
+              class="text-[10px] font-extrabold px-2 py-0.5 rounded-full"
+              style="background: var(--s2); color: var(--accent);"
+            >
+              {{ activeModeInfo.badge }}
+            </span>
+          </div>
+          <p class="text-xs leading-relaxed" style="color: var(--mu);">
+            {{ activeModeInfo.desc }}
+          </p>
         </div>
       </div>
     </div>
