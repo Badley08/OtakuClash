@@ -6,6 +6,8 @@ import ChatsPage from '@/pages/ChatsPage.vue'
 import ProfilePage from '@/pages/ProfilePage.vue'
 import UserProfilePage from '@/pages/UserProfilePage.vue'
 import LibraryPage from '@/pages/LibraryPage.vue'
+import NotificationsPage from '@/pages/NotificationsPage.vue'
+import ForumsPage from '@/pages/ForumsPage.vue'
 import SettingsPage from '@/pages/SettingsPage.vue'
 import PrivacyPolicyPage from '@/pages/legal/PrivacyPolicyPage.vue'
 import DmcaPage from '@/pages/legal/DmcaPage.vue'
@@ -23,6 +25,8 @@ const router = createRouter({
     { path: '/chats', name: 'chats', component: ChatsPage },
     { path: '/profile', name: 'profile', component: ProfilePage },
     { path: '/library', name: 'library', component: LibraryPage },
+    { path: '/notifications', name: 'notifications', component: NotificationsPage },
+    { path: '/forums', name: 'forums', component: ForumsPage },
     { path: '/u/:pseudo', name: 'user-profile', component: UserProfilePage },
     { path: '/settings', name: 'settings', component: SettingsPage },
     { path: '/privacy', name: 'privacy', component: PrivacyPolicyPage },

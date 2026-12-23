@@ -165,7 +165,7 @@ const TABS = [
     <header class="grid gap-1">
       <h1 class="text-2xl font-extrabold text-white">{{ translate('explore.title') }}</h1>
       <p class="text-xs font-semibold" style="color: var(--mu);">
-        Recherche instantanée d’utilisateurs, hashtags, publications et œuvres AniList (Fuse.js)
+        Recherche instantanée d’utilisateurs, hashtags, publications et œuvres AniList
       </p>
     </header>
 

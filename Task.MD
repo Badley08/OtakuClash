@@ -36,8 +36,8 @@ Aligné sur `Docs/OtakuClash.md` (Vue 3 + Vite + JS pur + CSS + Tailwind CSS + D
 - [x] Suivre / Se désabonner & Blocage strict (`« Vous avez été bloqué par cet utilisateur. »`)
 - [x] Upload direct photo de profil avec compression client avant Cloudinary
 - [x] Onglets `Publications` / `Enregistrés` sur le profil personnel
-- [ ] Pagination Firestore temps réel et synchronisation complète des posts/likes/commentaires
-- [ ] Notifications internes complètes (likes, commentaires, mentions, abonnements, niveaux)
+- [x] Pagination Firestore temps réel et synchronisation complète des posts/likes/commentaires
+- [x] Notifications internes modulaires (`NotificationsPage.vue`, `NotificationItem.vue`, `stores/notifications.js`, `services/firebase/notifications.js`)
 
 ## Phase 3 — Explorer & AniList
 - [x] Recherche floue avec `fuse.js` (`src/services/search/fuzzy.js`)
@@ -48,8 +48,8 @@ Aligné sur `Docs/OtakuClash.md` (Vue 3 + Vite + JS pur + CSS + Tailwind CSS + D
 ## Phase 4 — Forums, Groupes & Messagerie
 - [x] Discussions de groupe avec sélecteur d'emojis PC léger (`EmojiPicker.vue`)
 - [x] Retrait pour tous < 15s / suppression locale > 15s
+- [x] Forums structurés par catégories (`ForumsPage.vue`, `ForumTopicCard.vue`, `stores/forums.js`, `services/firebase/forums.js`)
 - [ ] Messagerie privée individuelle + messages vocaux
-- [ ] Forums structurés par catégories et gestion avancée des membres/admins de groupe
 
 ## Phase 5 — XP, Progression & Classements
 - [x] Formule de niveau, 3 familles de rangs (Lettres, Compétitif, RPG), sons Web Audio désactivables

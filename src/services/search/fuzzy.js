@@ -1,8 +1,10 @@
 import Fuse from 'fuse.js'
 
-// Recherche floue légère via Fuse.js (posts, hashtags, groupes et utilisateurs)
+// Recherche floue tolérante aux fautes (ignore les préfixes @ et #)
 export function fuzzySearchItems(items, query, keys, options = {}) {
-  const cleanQuery = String(query || '').trim()
+  const cleanQuery = String(query || '')
+    .trim()
+    .replace(/^[@#]+/, '')
   if (!cleanQuery) return items
 
   const fuse = new Fuse(items, {

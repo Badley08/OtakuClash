@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted } from 'vue'
-import { Sparkles, LogIn, Globe, X, HelpCircle, Search } from 'lucide-vue-next'
+import { Sparkles, LogIn, Globe, X, HelpCircle, Search, Bell, MessageSquareText } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import PostCard from '@/components/posts/PostCard.vue'
 import StoriesBar from '@/components/stories/StoriesBar.vue'
@@ -64,6 +64,28 @@ function selectHashtag(tag) {
       </div>
 
       <div class="flex items-center gap-2">
+        <button
+          type="button"
+          class="w-10 h-10 rounded-xl grid place-items-center cursor-pointer border-2"
+          style="background: var(--s2); border-color: var(--bd); color: var(--cyan);"
+          aria-label="Forums"
+          title="Forums"
+          @click="router.push({ name: 'forums' })"
+        >
+          <MessageSquareText :size="18" />
+        </button>
+
+        <button
+          type="button"
+          class="w-10 h-10 rounded-xl grid place-items-center cursor-pointer border-2"
+          style="background: var(--s2); border-color: var(--bd); color: var(--cyan);"
+          aria-label="Notifications"
+          title="Notifications"
+          @click="router.push({ name: 'notifications' })"
+        >
+          <Bell :size="18" />
+        </button>
+
         <button
           type="button"
           class="w-10 h-10 rounded-xl grid place-items-center cursor-pointer border-2"

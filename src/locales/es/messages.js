@@ -80,7 +80,7 @@ export const messages = {
   'tour.filtersTitle': 'Filtros de formato e idioma',
   'tour.filtersDesc': 'Filtra por tipo de publicación y activa o desactiva tus idiomas de contenido preferidos.',
   'tour.exploreTitle': 'Explorar y AniList',
-  'tour.exploreDesc': 'Busca publicaciones y hashtags con Fuse.js, descubre obras en AniList y mira el ranking XP.',
+  'tour.exploreDesc': 'Busca miembros, publicaciones y hashtags, descubre obras en AniList y mira el ranking XP.',
   'tour.createTitle': 'Crear una publicación',
   'tour.createDesc': 'Comparte un quiz, una cita con banner, una imagen o un video para ganar XP.',
   'tour.chatsTitle': 'Grupos y Chats',

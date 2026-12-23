@@ -43,7 +43,24 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const existing = await fetchUserProfile(firebaseUser.uid)
       if (existing) {
-        profile.value = existing
+        const normalizedPrivate =
+          typeof existing.isPrivate === 'boolean'
+            ? existing.isPrivate
+            : existing.profileMode === 'hikikomori'
+        profile.value = {
+          ...existing,
+          isPrivate: normalizedPrivate,
+          pseudoLower: existing.pseudoLower || String(existing.pseudo || '').toLowerCase(),
+        }
+        // Synchronise les champs manquants des anciens profils pour qu'ils soient trouvables dans la recherche
+        if (typeof existing.isPrivate !== 'boolean' || !existing.pseudoLower) {
+          saveUserProfile(firebaseUser.uid, {
+            isPrivate: normalizedPrivate,
+            pseudoLower: profile.value.pseudoLower,
+          }).catch((error) => {
+            console.error('[OtakuClash] Erreur synchronisation profil :', error)
+          })
+        }
         const settings = useSettingsStore()
         const xpStore = useXpStore()
         if (existing.uiLocale) settings.setUiLocale(existing.uiLocale)

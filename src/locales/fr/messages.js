@@ -80,7 +80,7 @@ export const messages = {
   'tour.filtersTitle': 'Filtres par type et langue',
   'tour.filtersDesc': 'Filtre rapidement selon le format qui t’intéresse et active ou non tes préférences de langue.',
   'tour.exploreTitle': 'Explorer & AniList',
-  'tour.exploreDesc': 'Recherche des posts et hashtags avec Fuse.js, découvre des anime/manga sur AniList et consulte le classement XP.',
+  'tour.exploreDesc': 'Recherche des membres, posts et hashtags, découvre des anime/manga sur AniList et consulte le classement XP.',
   'tour.createTitle': 'Créer une publication',
   'tour.createDesc': 'Partage un quiz, une citation avec bannière, une image ou une vidéo et gagne de l’XP.',
   'tour.chatsTitle': 'Groupes & Discussions',
