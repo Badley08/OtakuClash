@@ -22,6 +22,8 @@ const searchQuery = ref('')
 const creatingGroup = ref(false)
 const newGroupName = ref('')
 const newGroupDesc = ref('')
+const onlyAdminsCanSend = ref(false)
+const inviteCode = ref('')
 
 const filteredGroups = computed(() =>
   fuzzySearchItems(chatsStore.groups, searchQuery.value, ['name', 'description'])
@@ -50,9 +52,13 @@ async function submitNewGroup() {
     language: 'fr',
     creatorPseudo: auth.displayName,
     creatorAvatar: auth.profile?.avatarUrl || auth.user?.photoURL || '',
+    onlyAdminsCanSend: onlyAdminsCanSend.value,
+    inviteCode: inviteCode.value.trim(),
   })
   newGroupName.value = ''
   newGroupDesc.value = ''
+  onlyAdminsCanSend.value = false
+  inviteCode.value = ''
   creatingGroup.value = false
   toast.success('Groupe créé.')
 }
@@ -71,10 +77,24 @@ async function submitNewGroup() {
       </button>
     </header>
 
-    <form v-if="creatingGroup" class="oc-card p-4 grid sm:grid-cols-3 gap-2.5" @submit.prevent="submitNewGroup">
-      <input v-model="newGroupName" type="text" class="oc-input text-sm" placeholder="Nom du groupe" required />
-      <input v-model="newGroupDesc" type="text" class="oc-input text-sm" placeholder="Description courte" />
-      <button type="submit" class="oc-btn oc-btn-cyan text-sm">Créer</button>
+    <form v-if="creatingGroup" class="oc-card p-4 grid gap-3" @submit.prevent="submitNewGroup">
+      <div class="grid sm:grid-cols-2 gap-2.5">
+        <input v-model="newGroupName" type="text" class="oc-input text-sm" placeholder="Nom du groupe" required />
+        <input v-model="newGroupDesc" type="text" class="oc-input text-sm" placeholder="Description courte" />
+      </div>
+      <div class="grid sm:grid-cols-2 gap-2.5 items-center">
+        <input
+          v-model="inviteCode"
+          type="text"
+          class="oc-input text-sm"
+          placeholder="Code d’invitation (optionnel)"
+        />
+        <label class="flex items-center gap-2 text-xs font-bold text-white cursor-pointer">
+          <input v-model="onlyAdminsCanSend" type="checkbox" class="checkbox checkbox-info checkbox-sm" />
+          <span>Seuls les admins peuvent écrire</span>
+        </label>
+      </div>
+      <button type="submit" class="oc-btn oc-btn-cyan text-sm w-fit">Créer le groupe</button>
     </form>
 
     <div class="grid md:grid-cols-[260px_1fr] gap-4 items-start">

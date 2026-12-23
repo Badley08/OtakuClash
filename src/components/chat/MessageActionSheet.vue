@@ -2,14 +2,16 @@
 import { Reply, Pin, Copy, Undo2, Trash2, X } from 'lucide-vue-next'
 import { translate } from '@/i18n/index.js'
 
-// Menu contextuel mobile façon WhatsApp (déclenché par appui long ou bouton options)
-const props = defineProps({
+// Menu contextuel mobile/PC façon WhatsApp (appui long ou clic droit)
+defineProps({
   message: { type: Object, required: true },
   canRetract: { type: Boolean, default: false },
+  canDeleteForAll: { type: Boolean, default: false },
   canPin: { type: Boolean, default: false },
+  myReactions: { type: Array, default: () => [] },
 })
 
-const emit = defineEmits(['close', 'reply', 'pin', 'copy', 'remove', 'react'])
+const emit = defineEmits(['close', 'reply', 'pin', 'copy', 'remove', 'remove-all', 'react'])
 
 const QUICK_REACTIONS = ['❤️', '😂', '🔥', '😮', '😢', '👍']
 </script>
@@ -22,7 +24,7 @@ const QUICK_REACTIONS = ['❤️', '😂', '🔥', '😮', '😢', '👍']
       @click.self="emit('close')"
     >
       <div class="oc-card w-full max-w-sm p-4 grid gap-3 oc-animate-pop">
-        <!-- Barre de réactions rapides -->
+        <!-- Barre de réactions rapides (clic pour ajouter ou retirer) -->
         <div
           class="flex items-center justify-between gap-1 px-2 py-2 rounded-2xl border"
           style="background: var(--bg); border-color: var(--bd);"
@@ -31,7 +33,13 @@ const QUICK_REACTIONS = ['❤️', '😂', '🔥', '😮', '😢', '👍']
             v-for="emoji in QUICK_REACTIONS"
             :key="emoji"
             type="button"
-            class="w-10 h-10 rounded-full text-xl grid place-items-center cursor-pointer transition hover:scale-125"
+            class="w-10 h-10 rounded-full text-xl grid place-items-center cursor-pointer transition hover:scale-125 border"
+            :style="
+              myReactions.includes(emoji)
+                ? 'background: var(--s2); border-color: var(--cyan);'
+                : 'border-color: transparent;'
+            "
+            :title="myReactions.includes(emoji) ? 'Retirer la réaction' : 'Réagir'"
             @click="emit('react', emoji); emit('close')"
           >
             {{ emoji }}
@@ -82,14 +90,24 @@ const QUICK_REACTIONS = ['❤️', '😂', '🔥', '😮', '😢', '👍']
           </button>
 
           <button
+            v-if="canDeleteForAll || canRetract"
             type="button"
             class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold cursor-pointer hover:brightness-110"
-            style="background: rgba(255, 59, 92, 0.14); color: var(--red);"
+            style="background: rgba(255, 59, 92, 0.16); color: var(--red);"
+            @click="emit('remove-all', message); emit('close')"
+          >
+            <Undo2 :size="16" />
+            <span>Supprimer pour tout le monde</span>
+          </button>
+
+          <button
+            type="button"
+            class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold cursor-pointer hover:brightness-110"
+            style="background: rgba(255, 59, 92, 0.08); color: var(--red);"
             @click="emit('remove', message); emit('close')"
           >
-            <Undo2 v-if="canRetract" :size="16" />
-            <Trash2 v-else :size="16" />
-            <span>{{ canRetract ? translate('chats.retract') : translate('chats.deleteLocal') }}</span>
+            <Trash2 :size="16" />
+            <span>{{ translate('chats.deleteLocal') }}</span>
           </button>
         </div>
 

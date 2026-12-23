@@ -13,6 +13,8 @@ import {
   sendGroupMessageDoc,
   setGroupPinnedMessage,
   subscribeGroupMessages,
+  updateGroupMessageReactions,
+  updateGroupSettingsDoc,
 } from '@/services/firebase/groups.js'
 import { firebaseAuth } from '@/services/firebase/config.js'
 
@@ -70,6 +72,8 @@ export const useChatsStore = defineStore('chats', () => {
             : [],
         members: Array.isArray(group.members) ? group.members : [],
         pinnedMessage: group.pinnedMessage || null,
+        onlyAdminsCanSend: Boolean(group.onlyAdminsCanSend),
+        inviteCode: String(group.inviteCode || ''),
       }))
       if (!activeGroupId.value && groups.value.length) {
         selectGroup(groups.value[0].id)
@@ -98,7 +102,15 @@ export const useChatsStore = defineStore('chats', () => {
     return group.ownerUid === uid || (group.adminUids || []).includes(uid)
   }
 
-  async function createGroup({ name, description, language = 'fr', creatorPseudo = 'Créateur', creatorAvatar = '' }) {
+  async function createGroup({
+    name,
+    description,
+    language = 'fr',
+    creatorPseudo = 'Créateur',
+    creatorAvatar = '',
+    onlyAdminsCanSend = false,
+    inviteCode = '',
+  }) {
     const ownerUid = firebaseAuth.currentUser?.uid || ''
     const creatorEntry = { uid: ownerUid, pseudo: creatorPseudo, avatarUrl: creatorAvatar }
     const groupData = {
@@ -107,6 +119,8 @@ export const useChatsStore = defineStore('chats', () => {
       memberUids: ownerUid ? [ownerUid] : [],
       members: ownerUid ? [creatorEntry] : [],
       pinnedMessage: null,
+      onlyAdminsCanSend: Boolean(onlyAdminsCanSend),
+      inviteCode: String(inviteCode || '').trim(),
       name,
       description,
       language,
@@ -163,20 +177,90 @@ export const useChatsStore = defineStore('chats', () => {
     return Date.now() - message.createdAt < RETRACT_WINDOW_MS
   }
 
-  async function retractOrDeleteMessage(message, currentUid) {
-    if (!activeGroup.value || !message) return null
-    if (canRetractMessage(message, currentUid)) {
-      try {
-        await retractGroupMessageDoc(activeGroup.value.id, message.id)
-      } catch (error) {
-        console.error('[OtakuClash] Erreur retrait message Firestore :', error)
-      }
-      return 'retracted'
+  async function retractForEveryone(message, currentUid) {
+    if (!activeGroup.value || !message || message.retracted) return false
+    const allowed = canRetractMessage(message, currentUid) || isAdmin(activeGroup.value, currentUid)
+    if (!allowed) return false
+    message.retracted = true
+    message.text = ''
+    message.mediaUrl = ''
+    message.mediaType = ''
+    try {
+      await retractGroupMessageDoc(activeGroup.value.id, message.id)
+      return true
+    } catch (error) {
+      console.error('[OtakuClash] Erreur suppression pour tous :', error)
+      return false
     }
+  }
+
+  async function deleteMessageLocally(message) {
+    if (!message) return
     if (!deletedLocalIds.value.includes(message.id)) {
       deletedLocalIds.value.push(message.id)
     }
+  }
+
+  async function retractOrDeleteMessage(message, currentUid) {
+    if (!activeGroup.value || !message) return null
+    if (canRetractMessage(message, currentUid)) {
+      await retractForEveryone(message, currentUid)
+      return 'retracted'
+    }
+    await deleteMessageLocally(message)
     return 'deleted_local'
+  }
+
+  // Ajout / retrait toggleable d'une réaction par UID utilisateur
+  async function toggleReaction(message, emoji, uid) {
+    if (!activeGroup.value || !message || !uid) return
+    const next = {}
+    const current = message.reactions || {}
+    for (const [key, val] of Object.entries(current)) {
+      next[key] = Array.isArray(val) ? [...val] : []
+    }
+    const list = next[emoji] || []
+    const idx = list.indexOf(uid)
+    if (idx >= 0) {
+      list.splice(idx, 1)
+    } else {
+      list.push(uid)
+    }
+    if (list.length === 0) {
+      delete next[emoji]
+    } else {
+      next[emoji] = list
+    }
+    message.reactions = next
+
+    try {
+      await updateGroupMessageReactions(activeGroup.value.id, message.id, next)
+    } catch (error) {
+      console.error('[OtakuClash] Erreur réaction message :', error)
+    }
+  }
+
+  async function updateSettings(patch) {
+    const group = activeGroup.value
+    if (!group) return false
+    Object.assign(group, patch)
+    try {
+      await updateGroupSettingsDoc(group.id, patch)
+      return true
+    } catch (error) {
+      console.error('[OtakuClash] Erreur paramètres groupe :', error)
+      return false
+    }
+  }
+
+  async function joinWithInviteCode(code, member) {
+    const group = activeGroup.value
+    if (!group) return { ok: false, reason: 'no_group' }
+    if (group.inviteCode && String(code || '').trim() !== group.inviteCode) {
+      return { ok: false, reason: 'invalid_code' }
+    }
+    const ok = await inviteMember(member)
+    return { ok: true, added: ok }
   }
 
   async function togglePinMessage(message) {
@@ -281,7 +365,12 @@ export const useChatsStore = defineStore('chats', () => {
     createGroup,
     sendMessage,
     canRetractMessage,
+    retractForEveryone,
+    deleteMessageLocally,
     retractOrDeleteMessage,
+    toggleReaction,
+    updateSettings,
+    joinWithInviteCode,
     togglePinMessage,
     promoteMember,
     demoteMember,

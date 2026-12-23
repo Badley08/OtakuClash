@@ -1,6 +1,6 @@
 <script setup>
-import { computed, ref } from 'vue'
-import { X, Shield, ShieldOff, UserMinus, UserPlus, Crown } from 'lucide-vue-next'
+import { computed, ref, watch } from 'vue'
+import { X, Shield, ShieldOff, UserMinus, UserPlus, Crown, Lock } from 'lucide-vue-next'
 import AvatarBadge from '@/components/common/AvatarBadge.vue'
 import { useChatsStore } from '@/stores/chats.js'
 import { useSocialStore } from '@/stores/social.js'
@@ -16,11 +16,44 @@ const auth = useAuthStore()
 const toast = useToastStore()
 
 const inviteQuery = ref('')
+const codeDraft = ref('')
 
 const currentUid = computed(() => auth.user?.uid || '')
 const group = computed(() => chats.activeGroup)
 const iAmOwner = computed(() => chats.isOwner(group.value, currentUid.value))
 const iAmAdmin = computed(() => chats.isAdmin(group.value, currentUid.value))
+
+watch(
+  () => group.value?.inviteCode,
+  (val) => {
+    codeDraft.value = String(val || '')
+  },
+  { immediate: true }
+)
+
+async function toggleOnlyAdmins() {
+  if (!group.value) return
+  const next = !group.value.onlyAdminsCanSend
+  const ok = await chats.updateSettings({ onlyAdminsCanSend: next })
+  if (ok) {
+    toast.success(
+      next
+        ? 'Restriction activée : seuls les admins peuvent écrire.'
+        : 'Tous les membres peuvent écrire à nouveau.'
+    )
+  }
+}
+
+async function saveInviteCode() {
+  const ok = await chats.updateSettings({ inviteCode: codeDraft.value.trim() })
+  if (ok) {
+    toast.success(
+      codeDraft.value.trim()
+        ? 'Code d’invitation enregistré.'
+        : 'Code d’invitation désactivé.'
+    )
+  }
+}
 
 const inviteCandidates = computed(() => {
   const existing = new Set(group.value?.memberUids || [])
@@ -143,6 +176,34 @@ async function handleInvite(member) {
             </button>
           </div>
         </div>
+      </div>
+
+      <!-- Paramètres & restrictions WhatsApp (admins) -->
+      <div v-if="iAmAdmin" class="grid gap-3 pt-2 border-t" style="border-color: var(--bd);">
+        <h3 class="text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5" style="color: var(--cyan);">
+          <Lock :size="12" />
+          Restrictions & Accès
+        </h3>
+
+        <label class="flex items-center justify-between gap-3 text-xs font-bold text-white cursor-pointer">
+          <span>Seuls les admins peuvent écrire</span>
+          <input
+            type="checkbox"
+            class="toggle toggle-info toggle-sm"
+            :checked="group.onlyAdminsCanSend"
+            @change="toggleOnlyAdmins"
+          />
+        </label>
+
+        <form class="flex items-center gap-2" @submit.prevent="saveInviteCode">
+          <input
+            v-model="codeDraft"
+            type="text"
+            class="oc-input py-1.5 text-xs"
+            placeholder="Code d’invitation (vide = ouvert)"
+          />
+          <button type="submit" class="oc-btn oc-btn-cyan py-1.5 px-3 text-xs shrink-0">OK</button>
+        </form>
       </div>
 
       <!-- Inviter un membre (visible pour admins) -->

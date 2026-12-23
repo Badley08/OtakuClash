@@ -13,6 +13,7 @@ const props = defineProps({
   isMine: { type: Boolean, default: false },
   canRetract: { type: Boolean, default: false },
   canPin: { type: Boolean, default: false },
+  currentUid: { type: String, default: '' },
   locale: { type: String, default: 'fr' },
   reactions: { type: Object, default: () => ({}) },
 })
@@ -28,9 +29,17 @@ const { dragX, onTouchStart, onTouchMove, onTouchEnd, onTouchCancel } = useMessa
   },
 })
 
-const reactionEntries = computed(() =>
-  Object.entries(props.reactions || {}).filter(([, count]) => count > 0)
-)
+const reactionEntries = computed(() => {
+  const source = props.reactions || props.message?.reactions || {}
+  return Object.entries(source)
+    .map(([emoji, val]) => {
+      if (Array.isArray(val)) {
+        return { emoji, count: val.length, mine: Boolean(props.currentUid && val.includes(props.currentUid)) }
+      }
+      return { emoji, count: Number(val) || 0, mine: false }
+    })
+    .filter((entry) => entry.count > 0)
+})
 </script>
 
 <template>
@@ -102,7 +111,7 @@ const reactionEntries = computed(() =>
         <p class="truncate opacity-85">{{ message.replyTo.text }}</p>
       </div>
 
-      <!-- Média photo / vidéo -->
+      <!-- Média photo / vidéo / message vocal -->
       <template v-if="!message.retracted && message.mediaUrl">
         <img
           v-if="message.mediaType === 'image'"
@@ -119,6 +128,13 @@ const reactionEntries = computed(() =>
           preload="metadata"
           class="rounded-xl max-h-64 w-full bg-black"
         ></video>
+        <audio
+          v-else-if="message.mediaType === 'audio'"
+          :src="message.mediaUrl"
+          controls
+          preload="metadata"
+          class="w-full max-w-[240px] h-9"
+        ></audio>
       </template>
 
       <!-- Texte -->
@@ -126,18 +142,23 @@ const reactionEntries = computed(() =>
         {{ message.retracted ? translate('chats.retractedText') : message.text }}
       </p>
 
-      <!-- Pastilles de réactions -->
+      <!-- Pastilles de réactions (cliquer à nouveau retire la réaction) -->
       <div v-if="reactionEntries.length" class="flex flex-wrap gap-1 pt-0.5">
         <button
-          v-for="[emoji, count] in reactionEntries"
-          :key="emoji"
+          v-for="entry in reactionEntries"
+          :key="entry.emoji"
           type="button"
-          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border cursor-pointer"
-          style="background: rgba(4, 18, 46, 0.72); border-color: var(--bd); color: #fff;"
-          @click="emit('react', message, emoji)"
+          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border cursor-pointer transition"
+          :style="
+            entry.mine
+              ? 'background: rgba(0, 229, 255, 0.2); border-color: var(--cyan); color: #fff;'
+              : 'background: rgba(4, 18, 46, 0.72); border-color: var(--bd); color: #fff;'
+          "
+          :title="entry.mine ? 'Retirer ma réaction' : 'Réagir'"
+          @click="emit('react', message, entry.emoji)"
         >
-          <span>{{ emoji }}</span>
-          <span>{{ count }}</span>
+          <span>{{ entry.emoji }}</span>
+          <span>{{ entry.count }}</span>
         </button>
       </div>
 

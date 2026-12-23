@@ -100,3 +100,15 @@ export async function removeGroupMemberDoc(groupId, targetUid, updatedMembers) {
     members: updatedMembers,
   })
 }
+
+// Met à jour les restrictions (seuls les admins écrivent) et le code d'invitation
+export async function updateGroupSettingsDoc(groupId, settings) {
+  await updateDoc(doc(firestoreDb, 'groups', groupId), settings)
+}
+
+// Met à jour la carte de réactions d'un message (ajout/retrait toggle par UID)
+export async function updateGroupMessageReactions(groupId, messageId, reactions) {
+  await updateDoc(doc(firestoreDb, 'groups', groupId, 'messages', messageId), {
+    reactions,
+  })
+}
