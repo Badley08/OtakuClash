@@ -1,14 +1,16 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, UserPlus, UserCheck, Ban, ShieldAlert, Award, MessageSquare } from 'lucide-vue-next'
 import AvatarBadge from '@/components/common/AvatarBadge.vue'
 import FounderBadge from '@/components/common/FounderBadge.vue'
 import PostCard from '@/components/posts/PostCard.vue'
+import LibraryShowcase from '@/components/profile/LibraryShowcase.vue'
 import { useSocialStore } from '@/stores/social.js'
 import { usePostsStore } from '@/stores/posts.js'
 import { useAuthStore } from '@/stores/auth.js'
 import { useDmStore } from '@/stores/dm.js'
+import { useLibraryStore } from '@/stores/library.js'
 import { useToastStore } from '@/stores/toast.js'
 import { useAuthGuard } from '@/composables/useAuthGuard.js'
 import { getRanksFromXp } from '@/utils/xp.js'
@@ -21,11 +23,25 @@ const social = useSocialStore()
 const postsStore = usePostsStore()
 const auth = useAuthStore()
 const dm = useDmStore()
+const library = useLibraryStore()
 const toast = useToastStore()
 const { requireAuth } = useAuthGuard()
 
+const publicLibrary = ref([])
 const pseudo = computed(() => String(route.params.pseudo || ''))
 const user = computed(() => social.findUserByPseudo(pseudo.value))
+
+watch(
+  () => user.value?.uid,
+  async (uid) => {
+    if (uid && user.value?.isPrivate !== true) {
+      publicLibrary.value = await library.fetchPublicLibraryForUser(uid)
+    } else {
+      publicLibrary.value = []
+    }
+  },
+  { immediate: true }
+)
 const userPosts = computed(() => postsStore.postsByAuthor(pseudo.value))
 const blocked = computed(() => social.isBlocked(pseudo.value))
 const following = computed(() => social.isFollowing(pseudo.value))
@@ -168,6 +184,13 @@ function handleMessage() {
             {{ work }}
           </span>
         </div>
+
+        <!-- Vitrine publique Lus / Vus (masquée si bloqué ou mode Hikikomori) -->
+        <LibraryShowcase
+          v-if="!blocked && user?.isPrivate !== true"
+          :items="publicLibrary"
+          title="Bibliothèque"
+        />
       </div>
 
       <!-- Blocage strict -->

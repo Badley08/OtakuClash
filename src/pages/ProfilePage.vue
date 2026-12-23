@@ -1,11 +1,12 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Settings, LogOut, LogIn, Shield, Award, Sparkles, Upload, Grid, Bookmark, BookOpen, MessageSquare, ShieldCheck } from 'lucide-vue-next'
 import AvatarBadge from '@/components/common/AvatarBadge.vue'
 import FounderBadge from '@/components/common/FounderBadge.vue'
 import PostCard from '@/components/posts/PostCard.vue'
 import BadgesPanel from '@/components/profile/BadgesPanel.vue'
+import LibraryShowcase from '@/components/profile/LibraryShowcase.vue'
 import { useAuthStore } from '@/stores/auth.js'
 import { useXpStore } from '@/stores/xp.js'
 import { usePostsStore } from '@/stores/posts.js'
@@ -34,6 +35,12 @@ const isStaff = computed(
 
 const activeTab = ref('posts') // 'posts' | 'saved'
 const uploadingAvatar = ref(false)
+
+onMounted(() => {
+  if (auth.user?.uid && !library.loaded) {
+    library.loadLibrary(auth.user.uid)
+  }
+})
 
 const myPosts = computed(() => postsStore.postsByAuthor(auth.displayName))
 
@@ -257,6 +264,12 @@ function handleSignOut() {
         :library-count="library.items.length"
         :total-xp="xpStore.totalXp"
         :is-founder="auth.isFounder"
+      />
+
+      <!-- Vitrine publique des œuvres Lus (mangas/webtoons/light novels) et Vus (anime) -->
+      <LibraryShowcase
+        :items="library.items"
+        title="Ma bibliothèque"
       />
 
       <!-- Mode spécial de profil -->

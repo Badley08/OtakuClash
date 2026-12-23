@@ -301,8 +301,16 @@ async function handleRemove(item) {
                 >
                   <Minus :size="12" />
                 </button>
-                <span class="text-xs font-extrabold min-w-[54px] text-center text-white">
-                  {{ item.progress || 0 }} {{ item.type === 'MANGA' ? 'ch.' : 'ép.' }}
+                <input
+                  type="number"
+                  min="0"
+                  :value="item.progress || 0"
+                  class="oc-input py-1 px-1.5 text-xs font-extrabold w-16 text-center"
+                  :aria-label="item.type === 'MANGA' ? 'Chapitre atteint' : 'Épisode atteint'"
+                  @change="library.setProgress(item.mediaId, $event.target.value)"
+                />
+                <span class="text-[11px] font-bold" style="color: var(--mu);">
+                  {{ item.type === 'MANGA' ? 'ch.' : 'ép.' }}
                 </span>
                 <button
                   type="button"
