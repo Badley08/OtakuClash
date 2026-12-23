@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { getDemoStories, getDemoUsers } from '@/data/demoLoader.js'
+import { fetchPublicUsers } from '@/services/firebase/firestore.js'
 
 const SOCIAL_KEY = 'otakuclash_social_v1'
 
@@ -13,12 +13,14 @@ function loadState() {
   }
 }
 
-// Store social : abonnements, blocages stricts, annuaire profils et stories temporaires
+// Store social basé uniquement sur les vrais utilisateurs Firestore (aucun faux compte injecté)
 export const useSocialStore = defineStore('social', () => {
   const saved = loadState()
 
-  const users = ref(getDemoUsers())
-  const stories = ref(getDemoStories())
+  const users = ref([])
+  const usersLoaded = ref(false)
+  const usersError = ref(false)
+  const stories = ref([])
   const followingPseudos = ref(Array.isArray(saved.followingPseudos) ? saved.followingPseudos : [])
   const blockedPseudos = ref(Array.isArray(saved.blockedPseudos) ? saved.blockedPseudos : [])
   const activeStory = ref(null)
@@ -34,6 +36,19 @@ export const useSocialStore = defineStore('social', () => {
       )
     } catch {
       // Ignore les erreurs de stockage local
+    }
+  }
+
+  async function loadRealUsers() {
+    usersError.value = false
+    try {
+      users.value = await fetchPublicUsers(50)
+      usersLoaded.value = true
+    } catch (error) {
+      console.error('[OtakuClash] Erreur chargement utilisateurs :', error)
+      users.value = []
+      usersError.value = true
+      usersLoaded.value = true
     }
   }
 
@@ -90,10 +105,13 @@ export const useSocialStore = defineStore('social', () => {
 
   return {
     users,
+    usersLoaded,
+    usersError,
     stories,
     followingPseudos,
     blockedPseudos,
     activeStory,
+    loadRealUsers,
     findUserByPseudo,
     isFollowing,
     toggleFollow,

@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { Sparkles, LogIn, Globe, X, HelpCircle, Search } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import PostCard from '@/components/posts/PostCard.vue'
@@ -30,6 +30,12 @@ const TYPE_FILTERS = [
 const feedPosts = computed(() =>
   postsStore.filteredFeed(settings.contentLanguages, social.blockedPseudos)
 )
+
+onMounted(() => {
+  if (!postsStore.loaded) {
+    postsStore.loadRealPosts()
+  }
+})
 
 function selectHashtag(tag) {
   postsStore.activeHashtag = postsStore.activeHashtag === tag ? '' : tag

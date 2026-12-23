@@ -59,18 +59,16 @@ async function handleAvatarChange(event) {
   }
 }
 
-async function handleSignOut() {
-  try {
-    await auth.signOut()
-    toast.info('Déconnexion effectuée.')
-  } catch (error) {
-    console.error('[OtakuClash] Erreur déconnexion :', error)
-    toast.error(translate('err.502Desc'))
-  }
-}
-
-function testLevelUp() {
-  xpStore.awardXp(xpStore.levelInfo.requiredXp, 'Test de niveau')
+function handleSignOut() {
+  auth
+    .signOut()
+    .then(() => {
+      toast.info('Déconnexion effectuée.')
+    })
+    .catch((error) => {
+      console.error('[OtakuClash] Erreur déconnexion :', error)
+      toast.error(translate('err.502Desc'))
+    })
 }
 </script>
 
@@ -174,11 +172,6 @@ function testLevelUp() {
               background: 'linear-gradient(90deg, var(--blue), var(--cyan))',
             }"
           ></div>
-        </div>
-        <div class="flex justify-end pt-1">
-          <button type="button" class="text-[11px] font-extrabold underline cursor-pointer" style="color: var(--cyan);" @click="testLevelUp">
-            Simuler une montée de niveau
-          </button>
         </div>
       </div>
 

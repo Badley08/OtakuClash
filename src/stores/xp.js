@@ -6,14 +6,16 @@ import { useSettingsStore } from './settings.js'
 import { useToastStore } from './toast.js'
 import { translate } from '@/i18n/index.js'
 
-const STORAGE_KEY = 'otakuclash_xp_v1'
-
-// Store local de progression XP (la validation autoritative doit rester côté serveur)
+// Store de progression XP (démarre à 0 XP ; la validation définitive s'effectue côté serveur)
 export const useXpStore = defineStore('xp', () => {
-  const totalXp = ref(Number(localStorage.getItem(STORAGE_KEY)) || 120)
+  const totalXp = ref(0)
 
   const levelInfo = computed(() => getLevelFromXp(totalXp.value))
   const ranks = computed(() => getRanksFromXp(totalXp.value))
+
+  function setServerXp(value) {
+    totalXp.value = Math.max(0, Number(value) || 0)
+  }
 
   function awardXp(amount, label = '') {
     const safeAmount = Math.max(0, Number(amount) || 0)
@@ -24,13 +26,8 @@ export const useXpStore = defineStore('xp', () => {
     const previousLevel = getLevelFromXp(totalXp.value).level
 
     totalXp.value += safeAmount
-    try {
-      localStorage.setItem(STORAGE_KEY, String(totalXp.value))
-    } catch {
-      // Ignore les erreurs de quota local
-    }
-
     const nextLevel = getLevelFromXp(totalXp.value).level
+
     if (nextLevel > previousLevel) {
       playLevelUpSound(settings.levelSoundsEnabled)
       toast.success(`${translate('toast.levelUp')} (Nv. ${nextLevel})`, 4200)
@@ -46,6 +43,7 @@ export const useXpStore = defineStore('xp', () => {
     totalXp,
     levelInfo,
     ranks,
+    setServerXp,
     awardXp,
   }
 })

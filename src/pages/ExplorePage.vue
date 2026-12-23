@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Search,
@@ -21,7 +21,6 @@ import { useToastStore } from '@/stores/toast.js'
 import { useAuthGuard } from '@/composables/useAuthGuard.js'
 import { fuzzySearchItems } from '@/services/search/fuzzy.js'
 import { searchAniListMedia } from '@/services/anilist/client.js'
-import { getDemoLeaderboard } from '@/data/demoLoader.js'
 import { translate } from '@/i18n/index.js'
 
 // Explorer complet : recherche floue Fuse.js (utilisateurs, publications, hashtags) et AniList
@@ -32,11 +31,19 @@ const social = useSocialStore()
 const toast = useToastStore()
 const { requireAuth } = useAuthGuard()
 
-const leaderboard = getDemoLeaderboard()
+const leaderboard = computed(() =>
+  [...social.users]
+    .sort((a, b) => (b.xp || 0) - (a.xp || 0))
+    .slice(0, 10)
+)
 const query = ref(String(route.query.q || ''))
 const activeTab = ref(String(route.query.tab || 'all')) // 'all' | 'users' | 'posts' | 'hashtags' | 'anilist'
 const anilistResults = ref([])
 const loadingAniList = ref(false)
+
+onMounted(() => {
+  social.loadRealUsers()
+})
 
 watch(
   () => route.query.q,

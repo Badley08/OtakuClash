@@ -1,7 +1,13 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { getDemoPosts } from '@/data/demoLoader.js'
 import { fuzzySearchItems } from '@/services/search/fuzzy.js'
+import {
+  addPostComment,
+  createFirestorePost,
+  fetchRecentPosts,
+  setPostLike,
+} from '@/services/firebase/firestore.js'
+import { firebaseAuth } from '@/services/firebase/config.js'
 
 const SAVED_KEY = 'otakuclash_saved_posts_v1'
 
@@ -15,15 +21,12 @@ function loadSavedIds() {
   }
 }
 
-// Store des publications (format Instagram : likes, enregistrements, commentaires likables et réponses)
+// Store des publications connecté à Firestore (aucun faux compte/post injecté en production)
 export const usePostsStore = defineStore('posts', () => {
   const savedIds = ref(loadSavedIds())
-  const posts = ref(
-    getDemoPosts().map((post) => ({
-      ...post,
-      savedByMe: savedIds.value.includes(post.id),
-    }))
-  )
+  const posts = ref([])
+  const loaded = ref(false)
+  const loading = ref(false)
 
   const activeType = ref('all') // 'all' | 'quiz' | 'video' | 'image' | 'citation'
   const activeHashtag = ref('')
@@ -45,6 +48,27 @@ export const usePostsStore = defineStore('posts', () => {
       .slice(0, 12)
       .map(([tag]) => tag)
   })
+
+  async function loadRealPosts() {
+    if (loading.value) return
+    loading.value = true
+    try {
+      const remote = await fetchRecentPosts(25)
+      posts.value = remote.map((post) => ({
+        ...post,
+        likes: Number(post.likes) || 0,
+        likedByMe: Boolean(post.likedByMe),
+        savedByMe: savedIds.value.includes(post.id),
+        comments: Array.isArray(post.comments) ? post.comments : [],
+      }))
+    } catch (error) {
+      console.error('[OtakuClash] Erreur chargement publications :', error)
+      posts.value = []
+    } finally {
+      loaded.value = true
+      loading.value = false
+    }
+  }
 
   function filteredFeed(preferredLanguages = [], blockedPseudos = []) {
     return posts.value.filter((post) => {
@@ -81,6 +105,13 @@ export const usePostsStore = defineStore('posts', () => {
     if (forceLike && target.likedByMe) return true
     target.likedByMe = !target.likedByMe
     target.likes += target.likedByMe ? 1 : -1
+
+    const uid = firebaseAuth.currentUser?.uid
+    if (uid) {
+      setPostLike(postId, uid, target.likedByMe).catch((error) => {
+        console.error('[OtakuClash] Erreur like Firestore :', error)
+      })
+    }
     return target.likedByMe
   }
 
@@ -104,14 +135,25 @@ export const usePostsStore = defineStore('posts', () => {
   function addComment(postId, authorName, text) {
     const target = posts.value.find((item) => item.id === postId)
     if (!target) return false
-    target.comments.push({
+    const cleanText = text.trim()
+    const comment = {
       id: `c-${Date.now()}`,
       author: authorName,
-      text: text.trim(),
+      authorUid: firebaseAuth.currentUser?.uid || '',
+      text: cleanText,
       createdAt: Date.now(),
       likes: 0,
       likedByMe: false,
       replies: [],
+    }
+    target.comments.push(comment)
+
+    addPostComment(postId, {
+      author: authorName,
+      authorUid: firebaseAuth.currentUser?.uid || '',
+      text: cleanText,
+    }).catch((error) => {
+      console.error('[OtakuClash] Erreur commentaire Firestore :', error)
     })
     return true
   }
@@ -153,20 +195,36 @@ export const usePostsStore = defineStore('posts', () => {
     }
   }
 
-  function addPost(postPayload) {
-    posts.value.unshift({
-      id: `post-${Date.now()}`,
+  async function addPost(postPayload) {
+    const authorUid = firebaseAuth.currentUser?.uid || postPayload.author?.uid || ''
+    const tempId = `post-${Date.now()}`
+    const localPost = {
+      id: tempId,
+      authorUid,
       createdAt: Date.now(),
       likes: 0,
       likedByMe: false,
       savedByMe: false,
       comments: [],
       ...postPayload,
-    })
+    }
+    posts.value.unshift(localPost)
+
+    try {
+      const realId = await createFirestorePost({
+        ...postPayload,
+        authorUid,
+      })
+      localPost.id = realId
+    } catch (error) {
+      console.error('[OtakuClash] Erreur création publication Firestore :', error)
+    }
   }
 
   return {
     posts,
+    loaded,
+    loading,
     savedPosts,
     activeType,
     activeHashtag,
@@ -174,6 +232,7 @@ export const usePostsStore = defineStore('posts', () => {
     createModalOpen,
     quizAnswers,
     popularHashtags,
+    loadRealPosts,
     filteredFeed,
     postsByAuthor,
     searchPosts,

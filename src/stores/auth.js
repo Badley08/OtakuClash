@@ -10,6 +10,7 @@ import {
 } from '@/services/firebase/auth.js'
 import { fetchUserProfile, saveUserProfile } from '@/services/firebase/firestore.js'
 import { useSettingsStore } from './settings.js'
+import { useXpStore } from './xp.js'
 
 // Store d'authentification (mode invité ouvert par défaut, connexion requise pour interagir)
 export const useAuthStore = defineStore('auth', () => {
@@ -44,10 +45,13 @@ export const useAuthStore = defineStore('auth', () => {
       if (existing) {
         profile.value = existing
         const settings = useSettingsStore()
+        const xpStore = useXpStore()
         if (existing.uiLocale) settings.setUiLocale(existing.uiLocale)
         if (Array.isArray(existing.contentLanguages)) settings.setContentLanguages(existing.contentLanguages)
         if (existing.profileMode) settings.setProfileMode(existing.profileMode)
+        xpStore.setServerXp(existing.xp || 0)
       } else {
+        useXpStore().setServerXp(0)
         modalMode.value = 'onboarding'
         modalOpen.value = true
       }

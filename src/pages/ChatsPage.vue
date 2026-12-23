@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { Users, Plus, Search } from 'lucide-vue-next'
 import ChatRoom from '@/components/chat/ChatRoom.vue'
 import { useChatsStore } from '@/stores/chats.js'
@@ -22,6 +22,12 @@ const newGroupDesc = ref('')
 const filteredGroups = computed(() =>
   fuzzySearchItems(chatsStore.groups, searchQuery.value, ['name', 'description'])
 )
+
+onMounted(() => {
+  if (!chatsStore.loaded) {
+    chatsStore.loadRealGroups()
+  }
+})
 
 function openCreateGroup() {
   requireAuth(() => {
