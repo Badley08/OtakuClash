@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { Sparkles, LogIn, Globe, X, HelpCircle, Search, Bell, MessageSquareText } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import PostCard from '@/components/posts/PostCard.vue'
@@ -27,9 +27,15 @@ const TYPE_FILTERS = [
   { id: 'video', label: 'post.video' },
 ]
 
-const feedPosts = computed(() =>
-  postsStore.filteredFeed(settings.contentLanguages, social.blockedPseudos)
-)
+const feedMode = ref('forYou') // 'forYou' | 'following'
+
+const feedPosts = computed(() => {
+  const base = postsStore.filteredFeed(settings.contentLanguages, social.blockedPseudos)
+  if (feedMode.value === 'following') {
+    return base.filter((post) => social.isFollowing(post.author?.pseudo))
+  }
+  return base
+})
 
 onMounted(() => {
   if (!postsStore.loaded) {
@@ -136,6 +142,34 @@ function selectHashtag(tag) {
         @click="auth.openAuthModal('signup')"
       >
         {{ translate('common.signup') }}
+      </button>
+    </div>
+
+    <!-- Onglets Pour toi / Abonnements (repris de otaku-clash.pages.dev) -->
+    <div class="grid grid-cols-2 gap-2">
+      <button
+        type="button"
+        class="py-2.5 rounded-xl text-xs font-extrabold cursor-pointer transition"
+        :style="
+          feedMode === 'forYou'
+            ? 'background: var(--s2); color: var(--cyan); box-shadow: inset 0 -3px 0 var(--cyan);'
+            : 'background: var(--s1); color: var(--mu);'
+        "
+        @click="feedMode = 'forYou'"
+      >
+        Pour toi
+      </button>
+      <button
+        type="button"
+        class="py-2.5 rounded-xl text-xs font-extrabold cursor-pointer transition"
+        :style="
+          feedMode === 'following'
+            ? 'background: var(--s2); color: var(--cyan); box-shadow: inset 0 -3px 0 var(--cyan);'
+            : 'background: var(--s1); color: var(--mu);'
+        "
+        @click="feedMode = 'following'"
+      >
+        Abonnements
       </button>
     </div>
 

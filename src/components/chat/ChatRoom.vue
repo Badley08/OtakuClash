@@ -5,6 +5,7 @@ import { Smile, Send, Paperclip, Pin, X, Info, Lock, KeyRound } from 'lucide-vue
 import EmojiPicker from '@/components/chat/EmojiPicker.vue'
 import ChatMessageBubble from '@/components/chat/ChatMessageBubble.vue'
 import GroupInfoDrawer from '@/components/chat/GroupInfoDrawer.vue'
+import GroupPollsDrawer from '@/components/chat/GroupPollsDrawer.vue'
 import MessageActionSheet from '@/components/chat/MessageActionSheet.vue'
 import VoiceRecorderButton from '@/components/chat/VoiceRecorderButton.vue'
 import { useChatsStore } from '@/stores/chats.js'
@@ -221,9 +222,17 @@ function openProfile(pseudo) {
           {{ group.description }} · {{ group.members?.length || group.membersCount || 1 }} membres
         </p>
       </div>
-      <span class="w-9 h-9 rounded-xl grid place-items-center shrink-0" style="background: var(--bg); color: var(--cyan);">
-        <Info :size="18" />
-      </span>
+      <div class="flex items-center gap-2 shrink-0" @click.stop>
+        <GroupPollsDrawer :is-admin="iAmAdmin" />
+        <button
+          type="button"
+          class="w-9 h-9 rounded-xl grid place-items-center shrink-0 cursor-pointer"
+          style="background: var(--bg); color: var(--cyan);"
+          @click="infoOpen = true"
+        >
+          <Info :size="18" />
+        </button>
+      </div>
     </header>
 
     <!-- Barrière de code d'invitation si le créateur a verrouillé l'entrée -->

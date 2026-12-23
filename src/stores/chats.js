@@ -72,6 +72,7 @@ export const useChatsStore = defineStore('chats', () => {
             : [],
         members: Array.isArray(group.members) ? group.members : [],
         pinnedMessage: group.pinnedMessage || null,
+        polls: Array.isArray(group.polls) ? group.polls : [],
         onlyAdminsCanSend: Boolean(group.onlyAdminsCanSend),
         inviteCode: String(group.inviteCode || ''),
       }))
@@ -350,6 +351,55 @@ export const useChatsStore = defineStore('chats', () => {
     }
   }
 
+  async function createPoll({ question, options, author }) {
+    const group = activeGroup.value
+    if (!group) return
+    const poll = {
+      id: `poll-${Date.now()}`,
+      question,
+      options,
+      author,
+      votes: {},
+      createdAt: Date.now(),
+    }
+    const nextPolls = [poll, ...(group.polls || [])]
+    group.polls = nextPolls
+    try {
+      await updateGroupSettingsDoc(group.id, { polls: nextPolls })
+    } catch (error) {
+      console.error('[OtakuClash] Erreur création sondage :', error)
+    }
+  }
+
+  async function votePoll(pollId, optionIndex, uid) {
+    const group = activeGroup.value
+    if (!group || !uid) return
+    const poll = (group.polls || []).find((p) => p.id === pollId)
+    if (!poll) return
+    const nextVotes = {}
+    for (const [k, v] of Object.entries(poll.votes || {})) {
+      nextVotes[k] = Array.isArray(v) ? v.filter((id) => id !== uid) : []
+    }
+    nextVotes[optionIndex] = [...(nextVotes[optionIndex] || []), uid]
+    poll.votes = nextVotes
+    try {
+      await updateGroupSettingsDoc(group.id, { polls: group.polls })
+    } catch (error) {
+      console.error('[OtakuClash] Erreur vote sondage :', error)
+    }
+  }
+
+  async function deletePoll(pollId) {
+    const group = activeGroup.value
+    if (!group) return
+    group.polls = (group.polls || []).filter((p) => p.id !== pollId)
+    try {
+      await updateGroupSettingsDoc(group.id, { polls: group.polls })
+    } catch (error) {
+      console.error('[OtakuClash] Erreur suppression sondage :', error)
+    }
+  }
+
   return {
     groups,
     activeGroupId,
@@ -371,6 +421,9 @@ export const useChatsStore = defineStore('chats', () => {
     toggleReaction,
     updateSettings,
     joinWithInviteCode,
+    createPoll,
+    votePoll,
+    deletePoll,
     togglePinMessage,
     promoteMember,
     demoteMember,

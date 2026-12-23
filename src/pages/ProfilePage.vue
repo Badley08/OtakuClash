@@ -7,6 +7,7 @@ import FounderBadge from '@/components/common/FounderBadge.vue'
 import PostCard from '@/components/posts/PostCard.vue'
 import BadgesPanel from '@/components/profile/BadgesPanel.vue'
 import LibraryShowcase from '@/components/profile/LibraryShowcase.vue'
+import ProfileCustomizer from '@/components/profile/ProfileCustomizer.vue'
 import { useAuthStore } from '@/stores/auth.js'
 import { useXpStore } from '@/stores/xp.js'
 import { usePostsStore } from '@/stores/posts.js'
@@ -144,7 +145,13 @@ function handleSignOut() {
     </header>
 
     <!-- Carte principale du profil -->
-    <div class="oc-card p-6 grid gap-5">
+    <div class="oc-card overflow-hidden grid">
+      <div
+        v-if="auth.profile?.bannerUrl"
+        class="h-28 sm:h-36 w-full bg-cover bg-center border-b-2"
+        :style="{ backgroundImage: `url(${auth.profile.bannerUrl})`, borderColor: 'var(--bd)' }"
+      ></div>
+      <div class="p-6 grid gap-5">
       <div class="flex flex-wrap items-center gap-4">
         <div class="relative">
           <AvatarBadge
@@ -258,6 +265,9 @@ function handleSignOut() {
         </div>
       </div>
 
+      <!-- Personnalisation (bio, bannière, couleur) -->
+      <ProfileCustomizer v-if="auth.isAuthenticated" />
+
       <!-- Badges -->
       <BadgesPanel
         :posts-count="myPosts.length"
@@ -308,6 +318,7 @@ function handleSignOut() {
             {{ activeModeInfo.desc }}
           </p>
         </div>
+      </div>
       </div>
     </div>
 
