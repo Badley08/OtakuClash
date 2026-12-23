@@ -1,7 +1,6 @@
 rules_version = '2';
 
 // Règles de sécurité Cloud Firestore pour OtakuClash
-// Créées uniquement après la fin du code applicatif.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -37,9 +36,9 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/users/$(targetUid)/blocked/$(request.auth.uid));
     }
 
-    // Profils utilisateurs
+    // Profils utilisateurs (isPrivate == false autorise la recherche publique)
     match /users/{uid} {
-      allow read: if resource.data.isPrivate != true
+      allow read: if resource.data.isPrivate == false
         || isOwner(uid)
         || isModeratorOrAbove();
 
@@ -55,21 +54,37 @@ service cloud.firestore {
         );
 
       // Empêche toute auto-élévation de rôle, d'XP ou de badge Fondateur
-      allow update: if isOwner(uid)
+      allow update: if (
+        isOwner(uid)
         && !request.resource.data.diff(resource.data).affectedKeys()
             .hasAny(['role', 'isFounder', 'xp', 'level'])
-        || isFounder();
+      ) || isFounder();
 
       allow delete: if isOwner(uid) || isFounder();
 
       match /blocked/{blockedUid} {
         allow read, write: if isOwner(uid);
       }
+
+      // Bibliothèque personnelle AniList (privée si isPrivate == true)
+      match /library/{mediaId} {
+        allow read: if get(/databases/$(database)/documents/users/$(uid)).data.isPrivate == false
+          || isOwner(uid)
+          || isModeratorOrAbove();
+        allow write: if isOwner(uid);
+      }
     }
 
-    // Publications (lecture ouverte comme demandé, interactions réservées aux comptes connectés)
+    // Abonnements
+    match /follows/{followId} {
+      allow read: if true;
+      allow create, delete: if isSignedIn()
+        && request.resource.data.followerUid == request.auth.uid;
+    }
+
+    // Publications (lecture ouverte pour les posts publics, interactions réservées aux comptes connectés)
     match /posts/{postId} {
-      allow read: if resource.data.isPrivate != true
+      allow read: if resource.data.isPrivate == false
         || isOwner(resource.data.authorUid)
         || isModeratorOrAbove();
 
@@ -78,10 +93,7 @@ service cloud.firestore {
         && request.resource.data.type in ['quiz', 'video', 'image', 'citation']
         && request.resource.data.language is string;
 
-      allow update: if isOwner(resource.data.authorUid)
-        || isModeratorOrAbove();
-
-      allow delete: if isOwner(resource.data.authorUid)
+      allow update, delete: if isOwner(resource.data.authorUid)
         || isModeratorOrAbove();
 
       match /comments/{commentId} {
@@ -97,6 +109,14 @@ service cloud.firestore {
       }
     }
 
+    // Stories temporaires
+    match /stories/{storyId} {
+      allow read: if true;
+      allow create: if isSignedIn()
+        && request.resource.data.authorUid == request.auth.uid;
+      allow delete: if isOwner(resource.data.authorUid) || isModeratorOrAbove();
+    }
+
     // Groupes et messages communautaires
     match /groups/{groupId} {
       allow read: if true;
@@ -107,12 +127,32 @@ service cloud.firestore {
         allow read: if isSignedIn();
         allow create: if isSignedIn()
           && request.resource.data.authorUid == request.auth.uid;
-        // Retrait autorisé par l'auteur ou suppression par modération
         allow update, delete: if isOwner(resource.data.authorUid) || isModeratorOrAbove();
       }
     }
 
-    // Transactions XP et statistiques de modération : lecture contrôlée, écriture réservée serveur/fondateur
+    // Forums de discussion
+    match /forums/{topicId} {
+      allow read: if true;
+      allow create: if isSignedIn()
+        && request.resource.data.authorUid == request.auth.uid;
+      allow update, delete: if isOwner(resource.data.authorUid) || isModeratorOrAbove();
+
+      match /replies/{replyId} {
+        allow read: if true;
+        allow create: if isSignedIn()
+          && request.resource.data.authorUid == request.auth.uid;
+        allow delete: if isOwner(resource.data.authorUid) || isModeratorOrAbove();
+      }
+    }
+
+    // Notifications personnelles
+    match /notifications/{notifId} {
+      allow read, update, delete: if isSignedIn() && resource.data.recipientUid == request.auth.uid;
+      allow create: if isSignedIn();
+    }
+
+    // Transactions XP et statistiques de modération : écriture réservée serveur/fondateur
     match /xp_transactions/{txId} {
       allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isModeratorOrAbove());
       allow write: if isFounder();

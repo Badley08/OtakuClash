@@ -10,6 +10,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
 } from 'firebase/firestore'
 import { firestoreDb } from './config.js'
 
@@ -32,19 +33,24 @@ export async function saveUserProfile(uid, payload) {
   )
 }
 
-// Récupère les profils publics réels depuis Firestore (jamais de faux comptes mélangés)
+// Récupère les profils publics réels depuis Firestore (filtre isPrivate == false requis par les règles)
 export async function fetchPublicUsers(maxCount = 50) {
-  const q = query(collection(firestoreDb, 'users'), limit(maxCount))
+  const q = query(
+    collection(firestoreDb, 'users'),
+    where('isPrivate', '==', false),
+    limit(maxCount)
+  )
   const snap = await getDocs(q)
   return snap.docs
     .map((item) => ({ uid: item.id, ...item.data() }))
-    .filter((user) => user.isPrivate !== true && user.pseudo)
+    .filter((user) => user.pseudo)
 }
 
-// Récupère les publications récentes avec pagination légère
+// Récupère les publications publiques récentes (filtre isPrivate == false requis par les règles)
 export async function fetchRecentPosts(maxCount = 25) {
   const q = query(
     collection(firestoreDb, 'posts'),
+    where('isPrivate', '==', false),
     orderBy('createdAt', 'desc'),
     limit(maxCount)
   )
@@ -60,6 +66,7 @@ export async function fetchRecentPosts(maxCount = 25) {
 export async function createFirestorePost(payload) {
   const ref = await addDoc(collection(firestoreDb, 'posts'), {
     ...payload,
+    isPrivate: Boolean(payload.isPrivate),
     likes: 0,
     createdAt: serverTimestamp(),
   })

@@ -256,9 +256,6 @@ const TABS = [
             </div>
           </div>
 
-          <p v-else-if="social.usersError" class="oc-card p-6 text-center text-sm font-semibold" style="color: var(--yel);">
-            Impossible de charger la liste publique des membres pour le moment (vérifie la connexion et les règles Firestore).
-          </p>
           <p v-else class="oc-card p-6 text-center text-sm font-semibold" style="color: var(--mu);">
             Aucun utilisateur trouvé pour « {{ query }} ».
           </p>
