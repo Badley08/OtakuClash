@@ -149,6 +149,24 @@ service cloud.firestore {
       }
     }
 
+    // Messagerie privée 1-à-1 (accessible uniquement aux participants)
+    match /conversations/{convId} {
+      allow read, write: if isSignedIn()
+        && (
+          request.auth.uid in resource.data.participants
+          || request.auth.uid in request.resource.data.participants
+        );
+
+      match /messages/{messageId} {
+        allow read: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participants;
+        allow create: if isSignedIn()
+          && request.resource.data.authorUid == request.auth.uid
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participants;
+        allow update, delete: if isOwner(resource.data.authorUid) || isModeratorOrAbove();
+      }
+    }
+
     // Notifications personnelles
     match /notifications/{notifId} {
       allow read, update, delete: if isSignedIn() && resource.data.recipientUid == request.auth.uid;

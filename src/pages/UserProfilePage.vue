@@ -1,13 +1,14 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, UserPlus, UserCheck, Ban, ShieldAlert, Award } from 'lucide-vue-next'
+import { ArrowLeft, UserPlus, UserCheck, Ban, ShieldAlert, Award, MessageSquare } from 'lucide-vue-next'
 import AvatarBadge from '@/components/common/AvatarBadge.vue'
 import FounderBadge from '@/components/common/FounderBadge.vue'
 import PostCard from '@/components/posts/PostCard.vue'
 import { useSocialStore } from '@/stores/social.js'
 import { usePostsStore } from '@/stores/posts.js'
 import { useAuthStore } from '@/stores/auth.js'
+import { useDmStore } from '@/stores/dm.js'
 import { useToastStore } from '@/stores/toast.js'
 import { useAuthGuard } from '@/composables/useAuthGuard.js'
 import { getRanksFromXp } from '@/utils/xp.js'
@@ -19,6 +20,7 @@ const router = useRouter()
 const social = useSocialStore()
 const postsStore = usePostsStore()
 const auth = useAuthStore()
+const dm = useDmStore()
 const toast = useToastStore()
 const { requireAuth } = useAuthGuard()
 
@@ -48,6 +50,21 @@ function handleBlock() {
     if (isOwnProfile.value) return
     const nowBlocked = social.toggleBlock(pseudo.value, user.value?.uid)
     toast.info(nowBlocked ? `${pseudo.value} a été bloqué.` : `${pseudo.value} a été débloqué.`)
+  })
+}
+
+function handleMessage() {
+  requireAuth(async () => {
+    if (!user.value?.uid || isOwnProfile.value) return
+    await dm.openWithUser(
+      {
+        uid: auth.user.uid,
+        pseudo: auth.displayName,
+        avatarUrl: auth.profile?.avatarUrl || auth.user.photoURL || '',
+      },
+      user.value
+    )
+    router.push({ name: 'messages' })
   })
 }
 </script>
@@ -102,6 +119,16 @@ function handleBlock() {
               <UserCheck v-if="following" :size="15" />
               <UserPlus v-else :size="15" />
               <span>{{ following ? translate('ig.following') : translate('ig.follow') }}</span>
+            </button>
+
+            <button
+              v-if="!blocked && user?.uid"
+              type="button"
+              class="oc-btn oc-btn-ghost py-2 px-3.5 text-xs"
+              @click="handleMessage"
+            >
+              <MessageSquare :size="15" />
+              <span>Message</span>
             </button>
 
             <button

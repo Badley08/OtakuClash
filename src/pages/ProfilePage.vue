@@ -1,13 +1,15 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Settings, LogOut, LogIn, Shield, Award, Sparkles, Upload, Grid, Bookmark, BookOpen } from 'lucide-vue-next'
+import { Settings, LogOut, LogIn, Shield, Award, Sparkles, Upload, Grid, Bookmark, BookOpen, MessageSquare, ShieldCheck } from 'lucide-vue-next'
 import AvatarBadge from '@/components/common/AvatarBadge.vue'
 import FounderBadge from '@/components/common/FounderBadge.vue'
 import PostCard from '@/components/posts/PostCard.vue'
+import BadgesPanel from '@/components/profile/BadgesPanel.vue'
 import { useAuthStore } from '@/stores/auth.js'
 import { useXpStore } from '@/stores/xp.js'
 import { usePostsStore } from '@/stores/posts.js'
+import { useLibraryStore } from '@/stores/library.js'
 import { useSocialStore } from '@/stores/social.js'
 import { useSettingsStore } from '@/stores/settings.js'
 import { useToastStore } from '@/stores/toast.js'
@@ -21,9 +23,14 @@ const router = useRouter()
 const auth = useAuthStore()
 const xpStore = useXpStore()
 const postsStore = usePostsStore()
+const library = useLibraryStore()
 const social = useSocialStore()
 const settings = useSettingsStore()
 const toast = useToastStore()
+
+const isStaff = computed(
+  () => auth.isFounder || ['moderator', 'admin', 'owner'].includes(auth.profile?.role || '')
+)
 
 const activeTab = ref('posts') // 'posts' | 'saved'
 const uploadingAvatar = ref(false)
@@ -104,10 +111,23 @@ function handleSignOut() {
   <section class="oc-container grid gap-5">
     <header class="flex items-center justify-between gap-3">
       <h1 class="text-2xl font-extrabold text-white">{{ translate('profile.title') }}</h1>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <button type="button" class="oc-btn oc-btn-cyan py-2 px-3.5 text-xs" @click="router.push({ name: 'library' })">
           <BookOpen :size="15" />
           <span>Bibliothèque</span>
+        </button>
+        <button type="button" class="oc-btn oc-btn-ghost py-2 px-3.5 text-xs" @click="router.push({ name: 'messages' })">
+          <MessageSquare :size="15" />
+          <span>Messages</span>
+        </button>
+        <button
+          v-if="isStaff"
+          type="button"
+          class="oc-btn oc-btn-gold py-2 px-3.5 text-xs"
+          @click="router.push({ name: 'admin' })"
+        >
+          <ShieldCheck :size="15" />
+          <span>Admin</span>
         </button>
         <button type="button" class="oc-btn oc-btn-ghost py-2 px-3.5 text-xs" @click="router.push({ name: 'settings' })">
           <Settings :size="16" />
@@ -230,6 +250,14 @@ function handleSignOut() {
           </div>
         </div>
       </div>
+
+      <!-- Badges -->
+      <BadgesPanel
+        :posts-count="myPosts.length"
+        :library-count="library.items.length"
+        :total-xp="xpStore.totalXp"
+        :is-founder="auth.isFounder"
+      />
 
       <!-- Mode spécial de profil -->
       <div class="grid gap-2.5">

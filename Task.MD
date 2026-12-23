@@ -49,12 +49,15 @@ Aligné sur `Docs/OtakuClash.md` (Vue 3 + Vite + JS pur + CSS + Tailwind CSS + D
 - [x] Discussions de groupe avec sélecteur d'emojis PC léger (`EmojiPicker.vue`)
 - [x] Retrait pour tous < 15s / suppression locale > 15s
 - [x] Forums structurés par catégories (`ForumsPage.vue`, `ForumTopicCard.vue`, `stores/forums.js`, `services/firebase/forums.js`)
-- [ ] Messagerie privée individuelle + messages vocaux
+- [x] Groupes temps réel style WhatsApp (admins, promotion/retrait admin, impossible de virer un admin, épinglage, réponses, médias 5/jour)
+- [x] Messagerie privée 1-à-1 temps réel (`MessagesPage.vue`, `stores/dm.js`, `services/firebase/dm.js`)
+- [ ] Messages vocaux dans les chats
 
 ## Phase 5 — XP, Progression & Classements
 - [x] Formule de niveau, 3 familles de rangs (Lettres, Compétitif, RPG), sons Web Audio désactivables
 - [x] Classement XP dans Explorer
-- [ ] Quêtes (quotidiennes/hebdo/mensuelles/annuelles), badges et transactions XP côté serveur
+- [x] Badges communautaires sur le profil (`BadgesPanel.vue`, `data/badges.js`)
+- [ ] Quêtes (quotidiennes/hebdo/mensuelles/annuelles) et transactions XP côté serveur
 
 ## Phase 6 — Administration & Modération
-- [ ] Espace modération / administration desktop (`mod_stats`, gestion signalements, journal d'audit)
+- [x] Espace modération / administration desktop (`AdminPage.vue`, `stores/admin.js`, `services/firebase/admin.js`, `mod_stats`, signalements, gestion des rôles)

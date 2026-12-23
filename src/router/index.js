@@ -8,6 +8,8 @@ import UserProfilePage from '@/pages/UserProfilePage.vue'
 import LibraryPage from '@/pages/LibraryPage.vue'
 import NotificationsPage from '@/pages/NotificationsPage.vue'
 import ForumsPage from '@/pages/ForumsPage.vue'
+import MessagesPage from '@/pages/MessagesPage.vue'
+import AdminPage from '@/pages/AdminPage.vue'
 import SettingsPage from '@/pages/SettingsPage.vue'
 import PrivacyPolicyPage from '@/pages/legal/PrivacyPolicyPage.vue'
 import DmcaPage from '@/pages/legal/DmcaPage.vue'
@@ -27,6 +29,8 @@ const router = createRouter({
     { path: '/library', name: 'library', component: LibraryPage },
     { path: '/notifications', name: 'notifications', component: NotificationsPage },
     { path: '/forums', name: 'forums', component: ForumsPage },
+    { path: '/messages', name: 'messages', component: MessagesPage },
+    { path: '/admin', name: 'admin', component: AdminPage },
     { path: '/u/:pseudo', name: 'user-profile', component: UserProfilePage },
     { path: '/settings', name: 'settings', component: SettingsPage },
     { path: '/privacy', name: 'privacy', component: PrivacyPolicyPage },
