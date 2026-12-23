@@ -1,6 +1,7 @@
 import {
   addDoc,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -124,4 +125,32 @@ export async function sendFirestoreGroupMessage(groupId, payload) {
 export async function retractFirestoreGroupMessage(groupId, messageId) {
   const ref = doc(firestoreDb, 'groups', groupId, 'messages', messageId)
   await updateDoc(ref, { retracted: true, text: '' })
+}
+
+// --- Bibliothèque personnelle AniList (users/{uid}/library/{mediaId}) ---
+
+export async function fetchUserLibrary(uid) {
+  const snap = await getDocs(collection(firestoreDb, 'users', uid, 'library'))
+  return snap.docs.map((item) => ({
+    id: item.id,
+    ...item.data(),
+    updatedAt: item.data().updatedAt?.toMillis?.() || Date.now(),
+  }))
+}
+
+export async function saveLibraryEntry(uid, mediaId, payload) {
+  const ref = doc(firestoreDb, 'users', uid, 'library', String(mediaId))
+  await setDoc(
+    ref,
+    {
+      ...payload,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  )
+}
+
+export async function deleteLibraryEntry(uid, mediaId) {
+  const ref = doc(firestoreDb, 'users', uid, 'library', String(mediaId))
+  await deleteDoc(ref)
 }

@@ -42,7 +42,7 @@ Aligné sur `Docs/OtakuClash.md` (Vue 3 + Vite + JS pur + CSS + Tailwind CSS + D
 ## Phase 3 — Explorer & AniList
 - [x] Recherche floue avec `fuse.js` (`src/services/search/fuzzy.js`)
 - [x] Recherche d'œuvres via AniList API (`src/services/anilist/client.js`)
-- [ ] Bibliothèque personnelle complète (À regarder/lire, En cours, Terminé, En pause, À reprendre, Abandonné)
+- [x] Bibliothèque personnelle complète (`LibraryPage.vue`, `stores/library.js`, 6 statuts, favoris, progression ép./chap., stats et ajout direct depuis Explorer)
 - [ ] Fiches d'œuvres `#œuvre` intégrées dans les conversations
 
 ## Phase 4 — Forums, Groupes & Messagerie

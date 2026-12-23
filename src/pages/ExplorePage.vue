@@ -11,6 +11,8 @@ import {
   Sparkles,
   UserPlus,
   UserCheck,
+  Plus,
+  Check,
 } from 'lucide-vue-next'
 import PostCard from '@/components/posts/PostCard.vue'
 import AvatarBadge from '@/components/common/AvatarBadge.vue'
@@ -18,6 +20,7 @@ import FounderBadge from '@/components/common/FounderBadge.vue'
 import { usePostsStore } from '@/stores/posts.js'
 import { useSocialStore } from '@/stores/social.js'
 import { useAuthStore } from '@/stores/auth.js'
+import { useLibraryStore } from '@/stores/library.js'
 import { useToastStore } from '@/stores/toast.js'
 import { useAuthGuard } from '@/composables/useAuthGuard.js'
 import { fuzzySearchItems } from '@/services/search/fuzzy.js'
@@ -30,6 +33,7 @@ const router = useRouter()
 const postsStore = usePostsStore()
 const social = useSocialStore()
 const auth = useAuthStore()
+const library = useLibraryStore()
 const toast = useToastStore()
 const { requireAuth } = useAuthGuard()
 
@@ -128,6 +132,13 @@ function handleFollowUser(pseudo) {
   requireAuth(() => {
     const nowFollowing = social.toggleFollow(pseudo)
     toast.success(nowFollowing ? `Tu suis maintenant ${pseudo}.` : `Désabonné de ${pseudo}.`)
+  })
+}
+
+function addMediaToLibrary(media) {
+  requireAuth(async () => {
+    await library.addOrUpdateMedia(media, 'planned')
+    toast.success(`${media.title?.english || media.title?.romaji} ajouté à ta bibliothèque.`)
   })
 }
 
@@ -292,13 +303,10 @@ const TABS = [
           <h2 class="text-base font-extrabold text-white">{{ translate('explore.anilist') }}</h2>
 
           <div v-if="anilistResults.length" class="grid sm:grid-cols-2 gap-3">
-            <a
+            <div
               v-for="media in anilistResults"
               :key="media.id"
-              :href="media.siteUrl"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="oc-card oc-card-hover p-3 flex gap-3 items-center no-underline"
+              class="oc-card oc-card-hover p-3 flex gap-3 items-center"
             >
               <img
                 :src="media.coverImage?.medium"
@@ -316,9 +324,30 @@ const TABS = [
                 <p class="text-[11px] truncate" style="color: var(--mu);">
                   {{ (media.genres || []).slice(0, 2).join(', ') }}
                 </p>
+                <div class="flex items-center gap-3 pt-0.5">
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-1 text-[11px] font-extrabold cursor-pointer"
+                    :style="{ color: library.hasMedia(media.id) ? 'var(--grn)' : 'var(--cyan)' }"
+                    @click="addMediaToLibrary(media)"
+                  >
+                    <Check v-if="library.hasMedia(media.id)" :size="12" />
+                    <Plus v-else :size="12" />
+                    <span>{{ library.hasMedia(media.id) ? 'Dans ta liste' : 'Ajouter' }}</span>
+                  </button>
+                  <a
+                    :href="media.siteUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-1 text-[11px] font-bold no-underline"
+                    style="color: var(--mu);"
+                  >
+                    <ExternalLink :size="12" />
+                    <span>AniList</span>
+                  </a>
+                </div>
               </div>
-              <ExternalLink :size="15" style="color: var(--mu);" class="shrink-0" />
-            </a>
+            </div>
           </div>
 
           <p v-else class="oc-card p-6 text-center text-sm font-semibold" style="color: var(--mu);">

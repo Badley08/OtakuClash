@@ -1,0 +1,326 @@
+<script setup>
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import {
+  ArrowLeft,
+  BookOpen,
+  Search,
+  Star,
+  Plus,
+  Minus,
+  Trash2,
+  ExternalLink,
+  Check,
+  LogIn,
+} from 'lucide-vue-next'
+import { LIBRARY_STATUSES, getStatusLabel, useLibraryStore } from '@/stores/library.js'
+import { useAuthStore } from '@/stores/auth.js'
+import { useToastStore } from '@/stores/toast.js'
+import { searchAniListMedia } from '@/services/anilist/client.js'
+import { translate } from '@/i18n/index.js'
+
+// Bibliothèque personnelle AniList (anime & manga, 6 statuts, favoris, progression et stats)
+const router = useRouter()
+const library = useLibraryStore()
+const auth = useAuthStore()
+const toast = useToastStore()
+
+const typeFilter = ref('ALL') // 'ALL' | 'ANIME' | 'MANGA'
+const statusFilter = ref('all') // 'all' | 'favorites' | status id
+const searchQuery = ref('')
+const searchResults = ref([])
+const searching = ref(false)
+
+onMounted(() => {
+  if (auth.user?.uid) {
+    library.loadLibrary(auth.user.uid)
+  }
+})
+
+const filteredItems = computed(() => {
+  return library.items.filter((item) => {
+    if (typeFilter.value !== 'ALL' && item.type !== typeFilter.value) return false
+    if (statusFilter.value === 'favorites' && !item.favorite) return false
+    if (statusFilter.value !== 'all' && statusFilter.value !== 'favorites' && item.status !== statusFilter.value) {
+      return false
+    }
+    return true
+  })
+})
+
+async function handleSearch() {
+  if (!searchQuery.value.trim()) return
+  searching.value = true
+  try {
+    searchResults.value = await searchAniListMedia(searchQuery.value, 6)
+  } catch (error) {
+    console.error('[OtakuClash] Erreur recherche AniList :', error)
+    toast.error(translate('err.502Desc'))
+  } finally {
+    searching.value = false
+  }
+}
+
+async function addFromSearch(media) {
+  await library.addOrUpdateMedia(media, 'planned')
+  toast.success(`${media.title?.english || media.title?.romaji} ajouté à ta bibliothèque.`)
+}
+
+async function handleRemove(item) {
+  await library.removeEntry(item.mediaId)
+  toast.info(`${item.title} retiré de ta bibliothèque.`)
+}
+</script>
+
+<template>
+  <section class="oc-container oc-container-wide grid gap-5">
+    <header class="flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <button
+          type="button"
+          class="w-10 h-10 rounded-xl grid place-items-center cursor-pointer border-2"
+          style="background: var(--s2); border-color: var(--bd);"
+          @click="router.push({ name: 'profile' })"
+        >
+          <ArrowLeft :size="18" />
+        </button>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-extrabold text-white flex items-center gap-2">
+            <BookOpen :size="20" style="color: var(--cyan);" />
+            <span>Bibliothèque personnelle</span>
+          </h1>
+          <p class="text-xs font-semibold" style="color: var(--mu);">
+            Suis tes anime et mangas via AniList
+          </p>
+        </div>
+      </div>
+    </header>
+
+    <!-- Invité : invitation à se connecter -->
+    <div v-if="!auth.isAuthenticated" class="oc-card p-8 text-center grid gap-4 justify-items-center">
+      <BookOpen :size="36" style="color: var(--cyan);" />
+      <p class="font-extrabold text-white">Connecte-toi pour gérer ta bibliothèque personnelle</p>
+      <p class="text-xs max-w-sm" style="color: var(--mu);">
+        Ajoute des anime et mangas, suis tes épisodes/chapitres lus et classe tes favoris.
+      </p>
+      <button type="button" class="oc-btn oc-btn-cyan" @click="auth.openAuthModal('login')">
+        <LogIn :size="16" />
+        <span>{{ translate('common.login') }}</span>
+      </button>
+    </div>
+
+    <template v-else>
+      <!-- Statistiques personnelles -->
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+        <div class="oc-card p-3 text-center">
+          <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">Total</p>
+          <p class="text-xl font-extrabold text-white">{{ library.stats.total }}</p>
+        </div>
+        <div class="oc-card p-3 text-center">
+          <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">En cours</p>
+          <p class="text-xl font-extrabold" style="color: var(--cyan);">{{ library.stats.active }}</p>
+        </div>
+        <div class="oc-card p-3 text-center">
+          <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">Terminés</p>
+          <p class="text-xl font-extrabold" style="color: var(--grn);">{{ library.stats.completed }}</p>
+        </div>
+        <div class="oc-card p-3 text-center">
+          <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">Favoris</p>
+          <p class="text-xl font-extrabold" style="color: var(--yel);">{{ library.stats.favorites }}</p>
+        </div>
+        <div class="oc-card p-3 text-center col-span-2 sm:col-span-1">
+          <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">Ép. / Chap.</p>
+          <p class="text-xl font-extrabold text-white">{{ library.stats.totalProgress }}</p>
+        </div>
+      </div>
+
+      <!-- Ajout rapide via AniList -->
+      <div class="oc-card p-4 grid gap-3">
+        <form class="flex flex-col sm:flex-row gap-2" @submit.prevent="handleSearch">
+          <div class="relative flex-1">
+            <Search :size="16" class="absolute left-3.5 top-1/2 -translate-y-1/2" style="color: var(--mu);" />
+            <input
+              v-model="searchQuery"
+              type="search"
+              class="oc-input pl-10 text-sm"
+              placeholder="Ajouter un anime ou un manga depuis AniList…"
+            />
+          </div>
+          <button type="submit" class="oc-btn oc-btn-cyan text-sm shrink-0" :disabled="searching">
+            {{ searching ? translate('common.loading') : 'Rechercher' }}
+          </button>
+        </form>
+
+        <div v-if="searchResults.length" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          <div
+            v-for="media in searchResults"
+            :key="media.id"
+            class="rounded-xl p-2.5 border flex gap-2.5 items-center"
+            style="background: var(--s2); border-color: var(--bd);"
+          >
+            <img
+              :src="media.coverImage?.medium"
+              :alt="media.title?.romaji"
+              class="w-12 h-16 object-cover rounded-lg shrink-0"
+              loading="lazy"
+            />
+            <div class="min-w-0 flex-1 grid gap-0.5">
+              <p class="text-xs font-extrabold text-white truncate">
+                {{ media.title?.english || media.title?.romaji }}
+              </p>
+              <p class="text-[10px] font-bold" style="color: var(--cyan);">
+                {{ media.type }} · {{ media.seasonYear || '—' }}
+              </p>
+              <button
+                type="button"
+                class="mt-1 inline-flex items-center gap-1 text-[11px] font-extrabold w-fit cursor-pointer"
+                :style="{ color: library.hasMedia(media.id) ? 'var(--grn)' : 'var(--cyan)' }"
+                @click="addFromSearch(media)"
+              >
+                <Check v-if="library.hasMedia(media.id)" :size="12" />
+                <Plus v-else :size="12" />
+                <span>{{ library.hasMedia(media.id) ? 'Dans la liste' : 'Ajouter' }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Filtres type + statut -->
+      <div class="flex flex-wrap gap-2">
+        <button
+          v-for="t in ['ALL', 'ANIME', 'MANGA']"
+          :key="t"
+          type="button"
+          class="oc-chip"
+          :class="{ 'oc-chip-active': typeFilter === t }"
+          @click="typeFilter = t"
+        >
+          {{ t === 'ALL' ? 'Tous' : t === 'ANIME' ? 'Anime' : 'Manga' }}
+        </button>
+      </div>
+
+      <div class="flex gap-2 overflow-x-auto oc-no-scrollbar pb-1">
+        <button
+          type="button"
+          class="oc-chip"
+          :class="{ 'oc-chip-active': statusFilter === 'all' }"
+          @click="statusFilter = 'all'"
+        >
+          Tout
+        </button>
+        <button
+          type="button"
+          class="oc-chip"
+          :class="{ 'oc-chip-active': statusFilter === 'favorites' }"
+          @click="statusFilter = 'favorites'"
+        >
+          <Star :size="12" /> Favoris
+        </button>
+        <button
+          v-for="st in LIBRARY_STATUSES"
+          :key="st.id"
+          type="button"
+          class="oc-chip"
+          :class="{ 'oc-chip-active': statusFilter === st.id }"
+          @click="statusFilter = st.id"
+        >
+          {{ st.label }}
+        </button>
+      </div>
+
+      <!-- Liste des œuvres enregistrées -->
+      <div v-if="filteredItems.length" class="grid sm:grid-cols-2 gap-3">
+        <article
+          v-for="item in filteredItems"
+          :key="item.mediaId"
+          class="oc-card p-3.5 flex gap-3"
+        >
+          <img
+            v-if="item.coverUrl"
+            :src="item.coverUrl"
+            :alt="item.title"
+            class="w-16 h-24 object-cover rounded-xl shrink-0"
+            loading="lazy"
+          />
+          <div class="flex-1 min-w-0 grid gap-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <h3 class="font-extrabold text-sm text-white truncate">{{ item.title }}</h3>
+                <p class="text-[11px] font-bold" style="color: var(--cyan);">
+                  {{ item.type }} · {{ item.seasonYear || '—' }}
+                </p>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  class="p-1.5 rounded-lg cursor-pointer"
+                  :style="{ color: item.favorite ? 'var(--yel)' : 'var(--mu)' }"
+                  @click="library.toggleFavorite(item.mediaId)"
+                >
+                  <Star :size="15" :fill="item.favorite ? 'currentColor' : 'none'" />
+                </button>
+                <a
+                  v-if="item.siteUrl"
+                  :href="item.siteUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="p-1.5 rounded-lg"
+                  style="color: var(--mu);"
+                >
+                  <ExternalLink :size="14" />
+                </a>
+                <button
+                  type="button"
+                  class="p-1.5 rounded-lg cursor-pointer"
+                  style="color: var(--red);"
+                  @click="handleRemove(item)"
+                >
+                  <Trash2 :size="14" />
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <select
+                :value="item.status"
+                class="oc-input py-1.5 px-2.5 text-xs w-auto"
+                @change="library.updateStatus(item.mediaId, $event.target.value)"
+              >
+                <option v-for="st in LIBRARY_STATUSES" :key="st.id" :value="st.id">
+                  {{ getStatusLabel(st.id, item.type) }}
+                </option>
+              </select>
+
+              <div class="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  class="w-7 h-7 rounded-lg grid place-items-center cursor-pointer border"
+                  style="background: var(--s2); border-color: var(--bd);"
+                  @click="library.incrementProgress(item.mediaId, -1)"
+                >
+                  <Minus :size="12" />
+                </button>
+                <span class="text-xs font-extrabold min-w-[54px] text-center text-white">
+                  {{ item.progress || 0 }} {{ item.type === 'MANGA' ? 'ch.' : 'ép.' }}
+                </span>
+                <button
+                  type="button"
+                  class="w-7 h-7 rounded-lg grid place-items-center cursor-pointer"
+                  style="background: var(--cyan); color: var(--ink);"
+                  @click="library.incrementProgress(item.mediaId, 1)"
+                >
+                  <Plus :size="12" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <div v-else class="oc-card p-8 text-center text-sm font-semibold" style="color: var(--mu);">
+        Aucune œuvre dans cette catégorie pour le moment. Utilise la recherche AniList ci-dessus pour commencer !
+      </div>
+    </template>
+  </section>
+</template>

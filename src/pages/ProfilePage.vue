@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Settings, LogOut, LogIn, Shield, Award, Sparkles, Upload, Grid, Bookmark } from 'lucide-vue-next'
+import { Settings, LogOut, LogIn, Shield, Award, Sparkles, Upload, Grid, Bookmark, BookOpen } from 'lucide-vue-next'
 import AvatarBadge from '@/components/common/AvatarBadge.vue'
 import FounderBadge from '@/components/common/FounderBadge.vue'
 import PostCard from '@/components/posts/PostCard.vue'
@@ -104,10 +104,16 @@ function handleSignOut() {
   <section class="oc-container grid gap-5">
     <header class="flex items-center justify-between gap-3">
       <h1 class="text-2xl font-extrabold text-white">{{ translate('profile.title') }}</h1>
-      <button type="button" class="oc-btn oc-btn-ghost py-2 px-3.5 text-xs" @click="router.push({ name: 'settings' })">
-        <Settings :size="16" />
-        <span>{{ translate('profile.settings') }}</span>
-      </button>
+      <div class="flex items-center gap-2">
+        <button type="button" class="oc-btn oc-btn-cyan py-2 px-3.5 text-xs" @click="router.push({ name: 'library' })">
+          <BookOpen :size="15" />
+          <span>Bibliothèque</span>
+        </button>
+        <button type="button" class="oc-btn oc-btn-ghost py-2 px-3.5 text-xs" @click="router.push({ name: 'settings' })">
+          <Settings :size="16" />
+          <span>{{ translate('profile.settings') }}</span>
+        </button>
+      </div>
     </header>
 
     <!-- Carte principale du profil -->
