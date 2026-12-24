@@ -4,6 +4,7 @@ import { detectBrowserLocale, setActiveUiLocale } from '@/i18n/index.js'
 import { MAX_CONTENT_LANGUAGES } from '@/utils/validation.js'
 
 const STORAGE_KEY = 'otakuclash_settings_v1'
+const THEMES = ['cyan', 'violet', 'sakura', 'sunset', 'ocean']
 
 function loadSavedSettings() {
   try {
@@ -22,9 +23,12 @@ export const useSettingsStore = defineStore('settings', () => {
   const contentLanguages = ref(Array.isArray(saved.contentLanguages) ? saved.contentLanguages.slice(0, MAX_CONTENT_LANGUAGES) : [])
   const levelSoundsEnabled = ref(saved.levelSoundsEnabled !== false)
   const profileMode = ref(saved.profileMode || 'standard')
+  const theme = ref(THEMES.includes(saved.theme) ? saved.theme : 'cyan')
+  const showTipsAlways = ref(saved.showTipsAlways === true)
 
   setActiveUiLocale(uiLocale.value)
   applyProfileMode(profileMode.value)
+  applyTheme(theme.value)
 
   function applyProfileMode(mode) {
     if (typeof document === 'undefined') return
@@ -32,6 +36,15 @@ export const useSettingsStore = defineStore('settings', () => {
       document.documentElement.setAttribute('data-profile-mode', mode)
     } else {
       document.documentElement.removeAttribute('data-profile-mode')
+    }
+  }
+
+  function applyTheme(value) {
+    if (typeof document === 'undefined') return
+    if (value === 'cyan') {
+      document.documentElement.removeAttribute('data-theme')
+    } else if (THEMES.includes(value)) {
+      document.documentElement.setAttribute('data-theme', value)
     }
   }
 
@@ -64,8 +77,14 @@ export const useSettingsStore = defineStore('settings', () => {
     applyProfileMode(mode)
   }
 
+  function setTheme(value) {
+    if (!THEMES.includes(value)) return
+    theme.value = value
+    applyTheme(value)
+  }
+
   watch(
-    [uiLocale, contentLanguages, levelSoundsEnabled, profileMode],
+    [uiLocale, contentLanguages, levelSoundsEnabled, profileMode, theme, showTipsAlways],
     () => {
       try {
         localStorage.setItem(
@@ -75,6 +94,8 @@ export const useSettingsStore = defineStore('settings', () => {
             contentLanguages: contentLanguages.value,
             levelSoundsEnabled: levelSoundsEnabled.value,
             profileMode: profileMode.value,
+            theme: theme.value,
+            showTipsAlways: showTipsAlways.value,
           })
         )
       } catch {
@@ -89,9 +110,15 @@ export const useSettingsStore = defineStore('settings', () => {
     contentLanguages,
     levelSoundsEnabled,
     profileMode,
+    theme,
+    showTipsAlways,
     setUiLocale,
     toggleContentLanguage,
     setContentLanguages,
     setProfileMode,
+    setTheme,
+    setShowTipsAlways(value) {
+      showTipsAlways.value = Boolean(value)
+    },
   }
 })

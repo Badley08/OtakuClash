@@ -7,6 +7,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -82,6 +83,7 @@ export async function sendDmMessageDoc(convId, payload) {
     doc(firestoreDb, 'conversations', convId),
     {
       lastMessage: payload.text || (payload.mediaType === 'video' ? 'Vidéo' : 'Photo'),
+      lastMessageId: ref.id,
       updatedAt: serverTimestamp(),
     },
     { merge: true }
@@ -89,12 +91,48 @@ export async function sendDmMessageDoc(convId, payload) {
   return ref.id
 }
 
-// Annule un message privé (< 15s) pour les deux participants
+// Retire le contenu du message pour les deux participants.
 export async function retractDmMessageDoc(convId, messageId) {
-  await updateDoc(doc(firestoreDb, 'conversations', convId, 'messages', messageId), {
-    retracted: true,
-    text: '',
-    mediaUrl: '',
-    mediaType: '',
+  const messageRef = doc(firestoreDb, 'conversations', convId, 'messages', messageId)
+  const conversationRef = doc(firestoreDb, 'conversations', convId)
+  await runTransaction(firestoreDb, async (transaction) => {
+    const [messageSnapshot, conversationSnapshot] = await Promise.all([
+      transaction.get(messageRef),
+      transaction.get(conversationRef),
+    ])
+    if (!messageSnapshot.exists) throw new Error('message_not_found')
+    transaction.update(messageRef, {
+      retracted: true,
+      text: '',
+      mediaUrl: '',
+      mediaType: '',
+    })
+    if (conversationSnapshot.exists && conversationSnapshot.get('lastMessageId') === messageId) {
+      transaction.update(conversationRef, {
+        lastMessage: '',
+        lastMessageId: '',
+        updatedAt: serverTimestamp(),
+      })
+    }
+  })
+}
+
+export async function deleteDmMessageDoc(convId, messageId) {
+  const messageRef = doc(firestoreDb, 'conversations', convId, 'messages', messageId)
+  const conversationRef = doc(firestoreDb, 'conversations', convId)
+  await runTransaction(firestoreDb, async (transaction) => {
+    const [messageSnapshot, conversationSnapshot] = await Promise.all([
+      transaction.get(messageRef),
+      transaction.get(conversationRef),
+    ])
+    if (!messageSnapshot.exists) return
+    transaction.delete(messageRef)
+    if (conversationSnapshot.exists && conversationSnapshot.get('lastMessageId') === messageId) {
+      transaction.update(conversationRef, {
+        lastMessage: '',
+        lastMessageId: '',
+        updatedAt: serverTimestamp(),
+      })
+    }
   })
 }

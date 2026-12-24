@@ -1,4 +1,4 @@
-import { defineConfig } from '@lingui/vue/config'
+ import { defineConfig } from '@lingui/vue/config'
 import { createVueExtractor } from '@lingui/extractor-vue'
 
 // Configuration des catalogues de langues UI/UX (français, anglais, espagnol)

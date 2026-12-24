@@ -16,7 +16,8 @@ import {
 } from 'lucide-vue-next'
 import PostCard from '@/components/posts/PostCard.vue'
 import AvatarBadge from '@/components/common/AvatarBadge.vue'
-import FounderBadge from '@/components/common/FounderBadge.vue'
+import CommunityRoleBadges from '@/components/common/CommunityRoleBadges.vue'
+import LibraryProgressDialog from '@/components/profile/LibraryProgressDialog.vue'
 import { usePostsStore } from '@/stores/posts.js'
 import { useSocialStore } from '@/stores/social.js'
 import { useAuthStore } from '@/stores/auth.js'
@@ -25,6 +26,7 @@ import { useToastStore } from '@/stores/toast.js'
 import { useAuthGuard } from '@/composables/useAuthGuard.js'
 import { fuzzySearchItems } from '@/services/search/fuzzy.js'
 import { searchAniListMedia } from '@/services/anilist/client.js'
+import { countPublicPostsByHashtag } from '@/services/firebase/firestore.js'
 import { translate } from '@/i18n/index.js'
 
 // Explorer complet : recherche floue Fuse.js (utilisateurs, publications, hashtags) et AniList
@@ -55,6 +57,7 @@ const searchableUsers = computed(() => {
         level: auth.profile.level || 1,
         followers: auth.profile.followers || 0,
         isFounder: auth.isFounder,
+        role: auth.profile.role || 'user',
       })
     }
   }
@@ -70,6 +73,11 @@ const query = ref(String(route.query.q || ''))
 const activeTab = ref(String(route.query.tab || 'all')) // 'all' | 'users' | 'posts' | 'hashtags' | 'anilist'
 const anilistResults = ref([])
 const loadingAniList = ref(false)
+const selectedHashtag = ref('')
+const selectedHashtagCount = ref(null)
+const loadingHashtagCount = ref(false)
+const progressDialogItem = ref(null)
+let hashtagCountRequest = 0
 
 onMounted(() => {
   social.loadRealUsers()
@@ -111,7 +119,7 @@ const hashtagStats = computed(() => {
 
 async function runAniListSearch() {
   if (!query.value.trim()) {
-    toast.warning('Écris un titre d’anime ou de manga à rechercher.')
+    toast.warning(translate('explore.searchTitleFirst'))
     return
   }
   loadingAniList.value = true
@@ -137,20 +145,38 @@ function isCurrentUser(member) {
 }
 
 function handleFollowUser(member) {
-  requireAuth(() => {
+  requireAuth(async () => {
     if (isCurrentUser(member)) {
-      toast.warning('Tu ne peux pas t’abonner à ton propre compte.')
+      toast.warning(translate('explore.followYourself'))
       return
     }
-    const nowFollowing = social.toggleFollow(member.pseudo, member.uid)
-    toast.success(nowFollowing ? `Tu suis maintenant ${member.pseudo}.` : `Désabonné de ${member.pseudo}.`)
+    try {
+      const result = await social.toggleFollow(member.pseudo, member.uid)
+      const messageKey = {
+        followed: 'explore.followedUser',
+        unfollowed: 'explore.unfollowedUser',
+        requested: 'profile.followRequestSent',
+        request_cancelled: 'profile.followRequestCancelled',
+      }[result]
+      if (messageKey) toast.success(translate(messageKey, { pseudo: member.pseudo }))
+    } catch (error) {
+      console.error('[OtakuClash] Erreur abonnement :', error)
+      toast.error(translate('err.502Desc'))
+    }
   })
 }
 
 function addMediaToLibrary(media) {
   requireAuth(async () => {
-    await library.addOrUpdateMedia(media, 'planned')
-    toast.success(`${media.title?.english || media.title?.romaji} ajouté à ta bibliothèque.`)
+    try {
+      const alreadyAdded = library.hasMedia(media.id)
+      const entry = await library.addOrUpdateMedia(media, 'planned')
+      toast.success(translate('explore.addedToLibrary', { title: media.title?.english || media.title?.romaji }))
+      if (!alreadyAdded) progressDialogItem.value = entry
+    } catch (error) {
+      console.error('[OtakuClash] Erreur vérification AniList :', error)
+      toast.error(translate('err.502Desc'))
+    }
   })
 }
 
@@ -161,14 +187,29 @@ function openUser(pseudo) {
 function selectHashtag(tag) {
   query.value = tag
   activeTab.value = 'posts'
+  selectedHashtag.value = tag
+  selectedHashtagCount.value = null
+  const requestId = ++hashtagCountRequest
+  loadingHashtagCount.value = true
+  countPublicPostsByHashtag(tag)
+    .then((count) => {
+      if (requestId === hashtagCountRequest) selectedHashtagCount.value = count
+    })
+    .catch((error) => {
+      console.error('[OtakuClash] Erreur comptage du hashtag :', error)
+      if (requestId === hashtagCountRequest) toast.error(translate('explore.hashtagCountFailed'))
+    })
+    .finally(() => {
+      if (requestId === hashtagCountRequest) loadingHashtagCount.value = false
+    })
 }
 
 const TABS = [
-  { id: 'all', label: 'Tout', icon: Sparkles },
-  { id: 'users', label: 'Utilisateurs', icon: Users },
-  { id: 'posts', label: 'Publications', icon: FileText },
-  { id: 'hashtags', label: 'Hashtags', icon: Hash },
-  { id: 'anilist', label: 'AniList', icon: Search },
+  { id: 'all', label: 'common.all', icon: Sparkles },
+  { id: 'users', label: 'explore.users', icon: Users },
+  { id: 'posts', label: 'explore.postsTab', icon: FileText },
+  { id: 'hashtags', label: 'explore.hashtags', icon: Hash },
+  { id: 'anilist', label: 'explore.anilistTab', icon: Search },
 ]
 </script>
 
@@ -177,7 +218,7 @@ const TABS = [
     <header class="grid gap-1">
       <h1 class="text-2xl font-extrabold text-white">{{ translate('explore.title') }}</h1>
       <p class="text-xs font-semibold" style="color: var(--mu);">
-        Recherche instantanée d’utilisateurs, hashtags, publications et œuvres AniList
+        {{ translate('explore.subtitle') }}
       </p>
     </header>
 
@@ -189,16 +230,18 @@ const TABS = [
           v-model="query"
           type="search"
           class="oc-input pl-10"
-          placeholder="Chercher @utilisateur, #hashtag, publication ou anime/manga…"
+          :placeholder="translate('explore.searchPlaceholder')"
         />
       </div>
       <button type="submit" class="oc-btn oc-btn-cyan shrink-0" :disabled="loadingAniList">
-        {{ loadingAniList ? translate('common.loading') : 'Rechercher AniList' }}
+        <span data-tip="explore-anilist" class="inline-flex items-center">
+        {{ loadingAniList ? translate('common.loading') : translate('explore.searchAnilist') }}
+        </span>
       </button>
     </form>
 
     <!-- Onglets de recherche -->
-    <div class="flex gap-2 overflow-x-auto oc-no-scrollbar pb-1">
+    <div data-tip="explore-tabs" class="flex gap-2 overflow-x-auto oc-no-scrollbar pb-1">
       <button
         v-for="tab in TABS"
         :key="tab.id"
@@ -208,7 +251,7 @@ const TABS = [
         @click="activeTab = tab.id"
       >
         <component :is="tab.icon" :size="14" />
-        <span>{{ tab.label }}</span>
+        <span>{{ translate(tab.label) }}</span>
         <span
           v-if="tab.id === 'users'"
           class="text-[10px] font-extrabold opacity-80"
@@ -236,7 +279,7 @@ const TABS = [
         <section v-if="activeTab === 'all' || activeTab === 'users'" class="grid gap-3">
           <h2 class="text-base font-extrabold text-white flex items-center gap-2">
             <Users :size="17" style="color: var(--cyan);" />
-            <span>Utilisateurs ({{ matchedUsers.length }})</span>
+            <span>{{ translate('explore.users') }} ({{ matchedUsers.length }})</span>
           </h2>
 
           <div v-if="matchedUsers.length" class="grid sm:grid-cols-2 gap-3">
@@ -254,10 +297,10 @@ const TABS = [
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-1.5 flex-wrap">
                     <span class="font-extrabold text-sm text-white truncate">{{ member.pseudo }}</span>
-                    <FounderBadge v-if="member.isFounder" compact />
+                    <CommunityRoleBadges :role="member.role" :is-founder="member.isFounder" compact />
                   </div>
                   <p class="text-xs truncate" style="color: var(--mu);">
-                    {{ member.bio || `Nv. ${member.level || 1}` }}
+                    {{ member.bio || translate('profile.level', { level: member.level || 1 }) }}
                   </p>
                   <p class="text-[11px] font-bold mt-0.5" style="color: var(--cyan);">
                     {{ member.followers || 0 }} {{ translate('ig.followers').toLowerCase() }}
@@ -269,25 +312,27 @@ const TABS = [
                 v-if="!isCurrentUser(member) && !social.isBlocked(member.pseudo)"
                 type="button"
                 class="oc-btn py-1.5 px-3 text-[11px] shrink-0"
-                :class="social.isFollowing(member.pseudo) ? 'oc-btn-ghost' : 'oc-btn-cyan'"
+                :disabled="social.followBusyUids.includes(member.uid)"
+                :class="social.isFollowing(member.pseudo, member.uid) ? 'oc-btn-ghost' : 'oc-btn-cyan'"
                 @click="handleFollowUser(member)"
               >
-                <UserCheck v-if="social.isFollowing(member.pseudo)" :size="13" />
+                <UserCheck v-if="social.isFollowing(member.pseudo, member.uid)" :size="13" />
                 <UserPlus v-else :size="13" />
-                <span>{{ social.isFollowing(member.pseudo) ? translate('ig.following') : translate('ig.follow') }}</span>
+                <span v-if="social.getFollowRequestStatus(member.uid) === 'pending'">{{ translate('profile.followRequestPending') }}</span>
+                <span v-else>{{ social.isFollowing(member.pseudo, member.uid) ? translate('ig.following') : translate('ig.follow') }}</span>
               </button>
               <span
                 v-else-if="isCurrentUser(member)"
                 class="text-[11px] font-extrabold px-2.5 py-1 rounded-full shrink-0"
                 style="background: var(--s2); color: var(--cyan);"
               >
-                Toi
+                {{ translate('explore.you') }}
               </span>
             </div>
           </div>
 
           <p v-else class="oc-card p-6 text-center text-sm font-semibold" style="color: var(--mu);">
-            Aucun utilisateur trouvé pour « {{ query }} ».
+            {{ translate('explore.noUsers', { query }) }}
           </p>
         </section>
 
@@ -295,7 +340,7 @@ const TABS = [
         <section v-if="activeTab === 'all' || activeTab === 'hashtags'" class="grid gap-3">
           <h2 class="text-base font-extrabold text-white flex items-center gap-2">
             <Hash :size="17" style="color: var(--cyan);" />
-            <span>Hashtags ({{ hashtagStats.length }})</span>
+            <span>{{ translate('explore.hashtags') }} ({{ hashtagStats.length }})</span>
           </h2>
 
           <div v-if="hashtagStats.length" class="flex flex-wrap gap-2">
@@ -308,12 +353,11 @@ const TABS = [
               @click="selectHashtag(item.tag)"
             >
               <span>#{{ item.tag }}</span>
-              <span class="opacity-70 text-[11px]">{{ item.count }}</span>
             </button>
           </div>
 
           <p v-else class="oc-card p-6 text-center text-sm font-semibold" style="color: var(--mu);">
-            Aucun hashtag trouvé.
+            {{ translate('explore.noHashtags') }}
           </p>
         </section>
 
@@ -352,7 +396,7 @@ const TABS = [
                   >
                     <Check v-if="library.hasMedia(media.id)" :size="12" />
                     <Plus v-else :size="12" />
-                    <span>{{ library.hasMedia(media.id) ? 'Dans ta liste' : 'Ajouter' }}</span>
+                    <span>{{ library.hasMedia(media.id) ? translate('explore.inLibrary') : translate('explore.add') }}</span>
                   </button>
                   <a
                     :href="media.siteUrl"
@@ -370,7 +414,7 @@ const TABS = [
           </div>
 
           <p v-else class="oc-card p-6 text-center text-sm font-semibold" style="color: var(--mu);">
-            Tape le nom d’un anime ou manga puis clique sur « Rechercher AniList ».
+            {{ translate('explore.searchAnilistHint') }}
           </p>
         </section>
 
@@ -380,6 +424,13 @@ const TABS = [
             <FileText :size="17" style="color: var(--cyan);" />
             <span>{{ translate('explore.posts') }} ({{ matchedPosts.length }})</span>
           </h2>
+          <p v-if="selectedHashtag" class="text-xs font-bold" style="color: var(--cyan);">
+            #{{ selectedHashtag }} ·
+            <span v-if="loadingHashtagCount">{{ translate('common.loading') }}</span>
+            <span v-else-if="selectedHashtagCount !== null">
+              {{ selectedHashtagCount }} {{ translate('explore.postsUsingHashtag') }}
+            </span>
+          </p>
 
           <template v-if="matchedPosts.length">
             <PostCard
@@ -391,7 +442,7 @@ const TABS = [
           </template>
 
           <p v-else class="oc-card p-6 text-center text-sm font-semibold" style="color: var(--mu);">
-            Aucune publication trouvée pour « {{ query }} ».
+            {{ translate('explore.noPosts', { query }) }}
           </p>
         </section>
       </div>
@@ -419,7 +470,7 @@ const TABS = [
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5">
                   <span class="font-bold text-sm text-white truncate">{{ entry.pseudo }}</span>
-                  <FounderBadge v-if="entry.isFounder" compact />
+                  <CommunityRoleBadges :role="entry.role" :is-founder="entry.isFounder" compact />
                 </div>
                 <span class="text-[11px] font-semibold" style="color: var(--mu);">Nv. {{ entry.level || 1 }}</span>
               </div>
@@ -431,5 +482,6 @@ const TABS = [
         </div>
       </aside>
     </div>
+    <LibraryProgressDialog :item="progressDialogItem" @close="progressDialogItem = null" />
   </section>
 </template>

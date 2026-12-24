@@ -10,18 +10,12 @@ export function isCloudinaryConfigured() {
 }
 
 export async function uploadMediaToCloudinary(file, resourceType = 'auto', compressOptions = {}) {
+  if (!isCloudinaryConfigured()) {
+    throw new Error('cloudinary_not_configured')
+  }
+
   const isImage = file?.type?.startsWith('image/')
   const preparedFile = isImage ? await compressImageFile(file, compressOptions) : file
-
-  if (!isCloudinaryConfigured()) {
-    // Repli local uniquement pour tester l'interface sans preset Cloudinary configuré
-    return {
-      url: URL.createObjectURL(preparedFile),
-      compressedBytes: preparedFile.size,
-      originalBytes: file.size,
-      isLocalPreview: true,
-    }
-  }
 
   const formData = new FormData()
   formData.append('file', preparedFile)
@@ -45,6 +39,5 @@ export async function uploadMediaToCloudinary(file, resourceType = 'auto', compr
     publicId: data.public_id,
     compressedBytes: preparedFile.size,
     originalBytes: file.size,
-    isLocalPreview: false,
   }
 }

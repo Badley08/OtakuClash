@@ -1,18 +1,21 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Settings, LogOut, LogIn, Shield, Award, Sparkles, Upload, Grid, Bookmark, BookOpen, MessageSquare, ShieldCheck } from 'lucide-vue-next'
+import { Settings, LogOut, LogIn, Shield, Award, Sparkles, Upload, Grid, Bookmark, BookOpen, Bell, ShieldCheck, Check, X } from 'lucide-vue-next'
 import AvatarBadge from '@/components/common/AvatarBadge.vue'
-import FounderBadge from '@/components/common/FounderBadge.vue'
+import CommunityRoleBadges from '@/components/common/CommunityRoleBadges.vue'
 import PostCard from '@/components/posts/PostCard.vue'
 import BadgesPanel from '@/components/profile/BadgesPanel.vue'
 import LibraryShowcase from '@/components/profile/LibraryShowcase.vue'
+import LibraryProgressDialog from '@/components/profile/LibraryProgressDialog.vue'
 import ProfileCustomizer from '@/components/profile/ProfileCustomizer.vue'
 import { useAuthStore } from '@/stores/auth.js'
 import { useXpStore } from '@/stores/xp.js'
 import { usePostsStore } from '@/stores/posts.js'
 import { useLibraryStore } from '@/stores/library.js'
 import { useSocialStore } from '@/stores/social.js'
+import { useChatsStore } from '@/stores/chats.js'
+import { useEventsStore } from '@/stores/events.js'
 import { useSettingsStore } from '@/stores/settings.js'
 import { useToastStore } from '@/stores/toast.js'
 import { getLanguageLabel } from '@/utils/formatters.js'
@@ -27,42 +30,99 @@ const xpStore = useXpStore()
 const postsStore = usePostsStore()
 const library = useLibraryStore()
 const social = useSocialStore()
+const chats = useChatsStore()
+const events = useEventsStore()
 const settings = useSettingsStore()
 const toast = useToastStore()
 
 const isStaff = computed(
-  () => auth.isFounder || ['moderator', 'admin', 'owner'].includes(auth.profile?.role || '')
+  () =>
+    (auth.isFounder && auth.user?.emailVerified)
+    || ['moderator', 'admin', 'owner'].includes(auth.profile?.role || '')
 )
 
 const activeTab = ref('posts') // 'posts' | 'saved'
 const uploadingAvatar = ref(false)
+const dailyCheckInBusy = ref(false)
+const dailyCheckInClaimed = ref(false)
+const progressDialogItem = ref(null)
+const processingFollowRequests = ref([])
 
 onMounted(() => {
   if (auth.user?.uid && !library.loaded) {
     library.loadLibrary(auth.user.uid)
   }
+  if (auth.user?.uid && !chats.loaded) chats.loadRealGroups()
+  if (auth.user?.uid && !events.loaded) events.loadEvents()
+  try {
+    const day = new Date().toISOString().slice(0, 10)
+    dailyCheckInClaimed.value = localStorage.getItem(`otakuclash_checkin_${day}`) === 'true'
+  } catch (error) {
+    console.error('[OtakuClash] Erreur lecture du statut quotidien :', error)
+  }
 })
 
 const myPosts = computed(() => postsStore.postsByAuthor(auth.displayName))
+const groupsCreated = computed(() => chats.groups.filter((group) => group.ownerUid === auth.user?.uid).length)
+const eventsJoined = computed(() => events.events.filter((event) => (event.participants || []).includes(auth.user?.uid)).length)
+
+async function handleDailyCheckIn() {
+  if (!auth.user?.uid || dailyCheckInBusy.value || dailyCheckInClaimed.value) return
+  dailyCheckInBusy.value = true
+  try {
+    const result = await xpStore.awardXp('daily_checkin', {}, translate('xp.dailyCheckIn'))
+    if (result.awarded || result.reason === 'already_claimed') {
+      dailyCheckInClaimed.value = true
+      const day = new Date().toISOString().slice(0, 10)
+      try {
+        localStorage.setItem(`otakuclash_checkin_${day}`, 'true')
+      } catch (error) {
+        console.error('[OtakuClash] Erreur sauvegarde du statut quotidien :', error)
+      }
+      toast[result.awarded ? 'success' : 'info'](
+        translate(result.awarded ? 'xp.checkInSuccess' : 'xp.checkInAlready')
+      )
+    }
+  } catch (error) {
+    console.error('[OtakuClash] Erreur validation du bonus quotidien :', error)
+    toast.error(translate('xp.rewardFailed'))
+  } finally {
+    dailyCheckInBusy.value = false
+  }
+}
+
+async function handleFollowRequest(requesterUid, accept) {
+  if (processingFollowRequests.value.includes(requesterUid)) return
+  processingFollowRequests.value.push(requesterUid)
+  try {
+    await social.respondToRequest(requesterUid, accept)
+    toast.success(translate(accept ? 'profile.followRequestAccepted' : 'profile.followRequestRejected'))
+  } catch (error) {
+    console.error('[OtakuClash] Erreur traitement demande d’abonnement :', error)
+    toast.error(translate('err.502Desc'))
+  } finally {
+    processingFollowRequests.value = processingFollowRequests.value.filter((uid) => uid !== requesterUid)
+  }
+}
 
 const PROFILE_MODES = [
   {
     id: 'standard',
-    label: 'Standard',
-    badge: 'Public',
-    desc: 'Profil visible dans Explorer et la recherche. Tes publications, stories et statistiques suivent tes paramètres classiques.',
+    label: 'mode.standard',
+    badge: 'mode.standardBadge',
+    desc: 'mode.standardDesc',
   },
   {
     id: 'hikikomori',
-    label: 'Hikikomori',
-    badge: 'Confidentialité max',
-    desc: 'Inspiré du retrait social : ton profil passe en privé, tes stories, publications et statistiques d’œuvres sont masquées et tu n’apparais plus dans la recherche publique.',
+    label: 'mode.hikikomori',
+    badge: 'mode.hikikomoriBadge',
+    desc: 'mode.hikikomoriDesc',
   },
   {
     id: 'yandere',
-    label: 'Yandere',
-    badge: 'Thème visuel',
-    desc: 'Applique une ambiance néon rose/rouge (#FF3B5C) et des bordures spécifiques sur l’interface sans restreindre automatiquement ta visibilité.',
+    label: 'mode.yandere',
+    badge: 'mode.yandereBadge',
+    desc: 'mode.yandereDesc',
   },
 ]
 
@@ -73,7 +133,7 @@ const activeModeInfo = computed(
 async function handleSelectMode(modeId) {
   try {
     await auth.updateProfileMode(modeId)
-    toast.success(`Mode ${activeModeInfo.value.label} enregistré.`)
+    toast.success(translate('profile.modeSaved', { mode: translate(activeModeInfo.value.label) }))
   } catch {
     toast.error(translate('err.502Desc'))
   }
@@ -84,7 +144,7 @@ async function handleAvatarChange(event) {
   if (!file) return
   const check = validateMediaFile(file, 'image')
   if (!check.ok) {
-    toast.error('Image refusée (JPG, PNG, WebP ou GIF · max 5 Mo).')
+    toast.error(translate('profile.invalidImage'))
     event.target.value = ''
     return
   }
@@ -93,10 +153,12 @@ async function handleAvatarChange(event) {
     const result = await uploadMediaToCloudinary(file, 'image', { maxWidth: 512, maxHeight: 512, quality: 0.84 })
     if (!auth.profile) auth.profile = {}
     auth.profile.avatarUrl = result.url
-    toast.success('Photo de profil mise à jour.')
+    toast.success(translate('profile.photoUpdated'))
   } catch (error) {
     console.error('[OtakuClash] Erreur upload photo profil :', error)
-    toast.error(translate('err.502Desc'))
+    toast.error(error?.message === 'cloudinary_not_configured'
+      ? translate('media.hostingUnavailable')
+      : translate('err.502Desc'))
   } finally {
     uploadingAvatar.value = false
   }
@@ -106,7 +168,7 @@ function handleSignOut() {
   auth
     .signOut()
     .then(() => {
-      toast.info('Déconnexion effectuée.')
+      toast.info(translate('profile.signedOut'))
     })
     .catch((error) => {
       console.error('[OtakuClash] Erreur déconnexion :', error)
@@ -122,11 +184,11 @@ function handleSignOut() {
       <div class="flex flex-wrap items-center gap-2">
         <button type="button" class="oc-btn oc-btn-cyan py-2 px-3.5 text-xs" @click="router.push({ name: 'library' })">
           <BookOpen :size="15" />
-          <span>Bibliothèque</span>
+          <span>{{ translate('profile.library') }}</span>
         </button>
-        <button type="button" class="oc-btn oc-btn-ghost py-2 px-3.5 text-xs" @click="router.push({ name: 'messages' })">
-          <MessageSquare :size="15" />
-          <span>Messages</span>
+        <button type="button" class="oc-btn oc-btn-ghost py-2 px-3.5 text-xs" @click="router.push({ name: 'notifications' })">
+          <Bell :size="15" />
+          <span>{{ translate('profile.systemNotifications') }}</span>
         </button>
         <button
           v-if="isStaff"
@@ -135,7 +197,7 @@ function handleSignOut() {
           @click="router.push({ name: 'admin' })"
         >
           <ShieldCheck :size="15" />
-          <span>Admin</span>
+          <span>{{ translate('profile.admin') }}</span>
         </button>
         <button type="button" class="oc-btn oc-btn-ghost py-2 px-3.5 text-xs" @click="router.push({ name: 'settings' })">
           <Settings :size="16" />
@@ -179,10 +241,10 @@ function handleSignOut() {
         <div class="flex-1 min-w-[180px] grid gap-1">
           <div class="flex items-center gap-2 flex-wrap">
             <h2 class="text-xl font-extrabold text-white">{{ auth.displayName }}</h2>
-            <FounderBadge v-if="auth.isFounder" />
+            <CommunityRoleBadges :role="auth.profile?.role" :is-founder="auth.isFounder" />
           </div>
           <p class="text-xs font-semibold" style="color: var(--mu);">
-            {{ auth.user?.email || 'Mode visiteur — connecte-toi pour sauvegarder ton profil.' }}
+            {{ auth.user?.email || translate('profile.guestNotice') }}
           </p>
           <div class="flex items-center gap-4 pt-1 text-xs font-bold">
             <span><strong class="text-white">{{ myPosts.length }}</strong> {{ translate('ig.postsTab') }}</span>
@@ -221,12 +283,52 @@ function handleSignOut() {
         </button>
       </div>
 
+      <section
+        v-if="auth.isAuthenticated && social.incomingFollowRequests.length"
+        class="oc-card p-5 grid gap-3"
+      >
+        <h2 class="font-extrabold text-white">{{ translate('profile.followRequests') }}</h2>
+        <div
+          v-for="request in social.incomingFollowRequests"
+          :key="request.requesterUid"
+          class="flex items-center gap-3 rounded-xl p-3"
+          style="background: var(--s2);"
+        >
+          <AvatarBadge
+            :name="request.requesterPseudo || request.requesterUid"
+            :src="request.requesterAvatarUrl || ''"
+            :size="38"
+          />
+          <span class="flex-1 min-w-0 truncate text-sm font-bold text-white">
+            {{ request.requesterPseudo || request.requesterUid }}
+          </span>
+          <button
+            type="button"
+            class="oc-btn oc-btn-cyan py-2 px-3 text-xs"
+            :disabled="processingFollowRequests.includes(request.requesterUid)"
+            :aria-label="translate('profile.acceptFollowRequest')"
+            @click="handleFollowRequest(request.requesterUid, true)"
+          >
+            <Check :size="15" />
+          </button>
+          <button
+            type="button"
+            class="oc-btn oc-btn-danger py-2 px-3 text-xs"
+            :disabled="processingFollowRequests.includes(request.requesterUid)"
+            :aria-label="translate('profile.rejectFollowRequest')"
+            @click="handleFollowRequest(request.requesterUid, false)"
+          >
+            <X :size="15" />
+          </button>
+        </div>
+      </section>
+
       <!-- Barre de progression XP -->
-      <div class="rounded-2xl p-4 border-2 grid gap-2" style="background: var(--s2); border-color: var(--bd);">
+      <div data-tip="profile-xp" class="rounded-2xl p-4 border-2 grid gap-2" style="background: var(--s2); border-color: var(--bd);">
         <div class="flex items-center justify-between text-xs font-extrabold">
           <span class="text-white flex items-center gap-1.5">
             <Sparkles :size="14" style="color: var(--cyan);" />
-            Niveau {{ xpStore.levelInfo.level }}
+            {{ translate('profile.level', { level: xpStore.levelInfo.level }) }}
           </span>
           <span style="color: var(--cyan);">
             {{ xpStore.levelInfo.currentXp }} / {{ xpStore.levelInfo.requiredXp }} XP
@@ -243,6 +345,34 @@ function handleSignOut() {
         </div>
       </div>
 
+      <div class="rounded-2xl p-4 border-2 grid gap-3" style="background: var(--bg); border-color: var(--bd);">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="grid gap-1">
+            <h3 class="text-sm font-extrabold text-white">{{ translate('xp.howToEarn') }}</h3>
+            <p class="text-xs" style="color: var(--mu);">{{ translate('xp.howToEarnDesc') }}</p>
+          </div>
+          <button
+            v-if="auth.isAuthenticated"
+            type="button"
+            data-tip="profile-checkin"
+            class="oc-btn oc-btn-cyan py-2 px-3 text-xs shrink-0"
+            :disabled="dailyCheckInBusy || dailyCheckInClaimed"
+            @click="handleDailyCheckIn"
+          >
+            <Sparkles :size="14" />
+            {{ translate(dailyCheckInClaimed ? 'xp.checkInDone' : 'xp.checkInButton') }}
+          </button>
+        </div>
+        <ul class="grid sm:grid-cols-2 gap-x-4 gap-y-1.5 text-[11px] font-semibold" style="color: var(--mu);">
+          <li>{{ translate('xp.ruleDaily') }}</li>
+          <li>{{ translate('xp.rulePost') }}</li>
+          <li>{{ translate('xp.ruleQuiz') }}</li>
+          <li>{{ translate('xp.ruleLikeComment') }}</li>
+          <li>{{ translate('xp.ruleLibrary') }}</li>
+          <li>{{ translate('xp.ruleEvents') }}</li>
+        </ul>
+      </div>
+
       <!-- Trois familles de rangs -->
       <div class="grid gap-2">
         <h3 class="text-sm font-extrabold text-white flex items-center gap-2">
@@ -251,15 +381,15 @@ function handleSignOut() {
         </h3>
         <div class="grid grid-cols-3 gap-2.5">
           <div class="rounded-xl p-3 text-center border" style="background: var(--bg); border-color: var(--bd);">
-            <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">Lettres</p>
+            <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">{{ translate('rank.letters') }}</p>
             <p class="text-lg font-extrabold" style="color: var(--cyan);">{{ xpStore.ranks.letter }}</p>
           </div>
           <div class="rounded-xl p-3 text-center border" style="background: var(--bg); border-color: var(--bd);">
-            <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">Compétitif</p>
+            <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">{{ translate('rank.competitive') }}</p>
             <p class="text-sm font-extrabold text-white mt-1">{{ xpStore.ranks.competitive }}</p>
           </div>
           <div class="rounded-xl p-3 text-center border" style="background: var(--bg); border-color: var(--bd);">
-            <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">RPG</p>
+            <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">{{ translate('rank.rpg') }}</p>
             <p class="text-sm font-extrabold" style="color: var(--yel);">{{ xpStore.ranks.rpg }}</p>
           </div>
         </div>
@@ -274,13 +404,18 @@ function handleSignOut() {
         :library-count="library.items.length"
         :total-xp="xpStore.totalXp"
         :is-founder="auth.isFounder"
+        :groups-created="groupsCreated"
+        :events-joined="eventsJoined"
       />
 
       <!-- Vitrine publique des œuvres Lus (mangas/webtoons/light novels) et Vus (anime) -->
       <LibraryShowcase
         :items="library.items"
-        title="Ma bibliothèque"
+        :title="translate('profile.library')"
+        editable
+        @update-progress="progressDialogItem = $event"
       />
+      <LibraryProgressDialog :item="progressDialogItem" @close="progressDialogItem = null" />
 
       <!-- Mode spécial de profil -->
       <div class="grid gap-2.5">
@@ -297,7 +432,7 @@ function handleSignOut() {
             :class="{ 'oc-chip-active': settings.profileMode === mode.id }"
             @click="handleSelectMode(mode.id)"
           >
-            {{ mode.label }}
+            {{ translate(mode.label) }}
           </button>
         </div>
 
@@ -306,16 +441,16 @@ function handleSignOut() {
           style="background: var(--bg); border-color: var(--bd);"
         >
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-extrabold text-white">{{ activeModeInfo.label }}</span>
+            <span class="text-xs font-extrabold text-white">{{ translate(activeModeInfo.label) }}</span>
             <span
               class="text-[10px] font-extrabold px-2 py-0.5 rounded-full"
               style="background: var(--s2); color: var(--accent);"
             >
-              {{ activeModeInfo.badge }}
+              {{ translate(activeModeInfo.badge) }}
             </span>
           </div>
           <p class="text-xs leading-relaxed" style="color: var(--mu);">
-            {{ activeModeInfo.desc }}
+            {{ translate(activeModeInfo.desc) }}
           </p>
         </div>
       </div>
@@ -347,14 +482,14 @@ function handleSignOut() {
     <div v-if="activeTab === 'posts'" class="grid gap-4">
       <PostCard v-for="post in myPosts" :key="post.id" :post="post" />
       <div v-if="!myPosts.length" class="oc-card p-8 text-center text-sm font-semibold" style="color: var(--mu);">
-        Aucune publication pour le moment.
+        {{ translate('profile.postsEmpty') }}
       </div>
     </div>
 
     <div v-else class="grid gap-4">
       <PostCard v-for="post in postsStore.savedPosts" :key="post.id" :post="post" />
       <div v-if="!postsStore.savedPosts.length" class="oc-card p-8 text-center text-sm font-semibold" style="color: var(--mu);">
-        Aucun contenu enregistré pour le moment.
+        {{ translate('profile.savedEmpty') }}
       </div>
     </div>
   </section>

@@ -6,6 +6,7 @@ import { useToastStore } from '@/stores/toast.js'
 import { saveUserProfile } from '@/services/firebase/firestore.js'
 import { uploadMediaToCloudinary } from '@/services/cloudinary/upload.js'
 import { validateMediaFile } from '@/utils/validation.js'
+import { translate } from '@/i18n/index.js'
 
 // Personnalisation du profil : bio, bannière compressée et couleur d'accentuation (inspiré d'otaku-clash.pages.dev)
 const auth = useAuthStore()
@@ -23,17 +24,21 @@ async function uploadBanner(event) {
   event.target.value = ''
   if (!file) return
   if (!validateMediaFile(file, 'image').ok) {
-    toast.error('Image refusée (max 5 Mo).')
+    toast.error(translate('customize.invalidImage'))
     return
   }
   busy.value = true
   try {
     const res = await uploadMediaToCloudinary(file, 'image', { maxWidth: 1200, maxHeight: 500, quality: 0.82 })
+    if (!auth.user?.uid) throw new Error('unauthenticated')
+    await saveUserProfile(auth.user.uid, { bannerUrl: res.url })
     if (auth.profile) auth.profile.bannerUrl = res.url
-    if (auth.user?.uid) await saveUserProfile(auth.user.uid, { bannerUrl: res.url })
-    toast.success('Bannière mise à jour.')
+    toast.success(translate('customize.bannerUpdated'))
   } catch (error) {
     console.error('[OtakuClash] Erreur bannière :', error)
+    toast.error(error?.message === 'cloudinary_not_configured'
+      ? translate('media.hostingUnavailable')
+      : translate('customize.bannerUploadFailed'))
   } finally {
     busy.value = false
   }
@@ -53,7 +58,7 @@ async function saveCustomization() {
       })
     }
     document.documentElement.style.setProperty('--cyan', accentColor.value)
-    toast.success('Personnalisation enregistrée.')
+    toast.success(translate('customize.saved'))
     open.value = false
   } catch (error) {
     console.error('[OtakuClash] Erreur personnalisation :', error)
@@ -71,17 +76,17 @@ async function saveCustomization() {
       @click="open = !open; bio = auth.profile?.bio || ''"
     >
       <Palette :size="15" style="color: var(--cyan);" />
-      <span>Personnaliser le profil</span>
+      <span>{{ translate('customize.profile') }}</span>
     </button>
 
     <div v-if="open" class="rounded-2xl p-4 border-2 grid gap-3" style="background: var(--bg); border-color: var(--bd);">
       <label class="grid gap-1 text-xs font-bold" style="color: var(--mu);">
-        <span>Biographie</span>
-        <textarea v-model="bio" rows="2" maxlength="160" class="oc-input resize-none text-xs" placeholder="Parle de tes anime et mangas préférés…" />
+        <span>{{ translate('customize.bio') }}</span>
+        <textarea v-model="bio" rows="2" maxlength="160" class="oc-input resize-none text-xs" :placeholder="translate('customize.bioPlaceholder')" />
       </label>
 
       <div class="grid gap-1.5">
-        <span class="text-xs font-bold" style="color: var(--mu);">Couleur d’accentuation</span>
+        <span class="text-xs font-bold" style="color: var(--mu);">{{ translate('customize.accentColor') }}</span>
         <div class="flex flex-wrap gap-2">
           <button
             v-for="color in ACCENT_PRESETS"
@@ -100,13 +105,13 @@ async function saveCustomization() {
       <div class="flex flex-wrap items-center justify-between gap-2">
         <label class="oc-btn oc-btn-ghost py-1.5 px-3 text-xs cursor-pointer">
           <Upload :size="13" />
-          <span>Importer bannière</span>
+          <span>{{ translate('customize.uploadBanner') }}</span>
           <input type="file" accept="image/*" class="hidden" :disabled="busy" @change="uploadBanner" />
         </label>
 
         <button type="button" class="oc-btn oc-btn-cyan py-1.5 px-3.5 text-xs" :disabled="busy" @click="saveCustomization">
           <Check :size="13" />
-          <span>Enregistrer</span>
+          <span>{{ translate('common.save') }}</span>
         </button>
       </div>
     </div>

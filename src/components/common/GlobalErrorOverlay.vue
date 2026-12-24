@@ -34,11 +34,32 @@ const meta = computed(() => {
         desc: translate('err.429Desc'),
         accent: 'var(--yel)',
       }
-    default:
+    case '500':
+      return {
+        code: '500',
+        title: translate('err.500Title'),
+        desc: translate('err.500Desc'),
+        accent: 'var(--red)',
+      }
+    case '503':
+      return {
+        code: '503',
+        title: translate('err.503Title'),
+        desc: translate('err.503Desc'),
+        accent: 'var(--yel)',
+      }
+    case '502':
       return {
         code: '502',
         title: translate('err.502Title'),
         desc: translate('err.502Desc'),
+        accent: 'var(--yel)',
+      }
+    default:
+      return {
+        code: '500',
+        title: translate('err.500Title'),
+        desc: translate('err.500Desc'),
         accent: 'var(--yel)',
       }
   }

@@ -7,13 +7,14 @@ import {
   Search,
   Star,
   Plus,
-  Minus,
   Trash2,
   ExternalLink,
   Check,
   LogIn,
 } from 'lucide-vue-next'
 import { LIBRARY_STATUSES, getStatusLabel, useLibraryStore } from '@/stores/library.js'
+import LibraryProgressDialog from '@/components/profile/LibraryProgressDialog.vue'
+import ComicLoader from '@/components/common/ComicLoader.vue'
 import { useAuthStore } from '@/stores/auth.js'
 import { useToastStore } from '@/stores/toast.js'
 import { searchAniListMedia } from '@/services/anilist/client.js'
@@ -30,6 +31,7 @@ const statusFilter = ref('all') // 'all' | 'favorites' | status id
 const searchQuery = ref('')
 const searchResults = ref([])
 const searching = ref(false)
+const progressItem = ref(null)
 
 onMounted(() => {
   if (auth.user?.uid) {
@@ -62,14 +64,26 @@ async function handleSearch() {
 }
 
 async function addFromSearch(media) {
-  await library.addOrUpdateMedia(media, 'planned')
-  toast.success(`${media.title?.english || media.title?.romaji} ajouté à ta bibliothèque.`)
+  try {
+    const alreadyAdded = library.hasMedia(media.id)
+    const entry = await library.addOrUpdateMedia(media, 'planned')
+    toast.success(translate('explore.addedToLibrary', { title: media.title?.english || media.title?.romaji }))
+    if (!alreadyAdded) progressItem.value = entry
+  } catch (error) {
+    console.error('[OtakuClash] Erreur vérification AniList :', error)
+    toast.error(translate('err.502Desc'))
+  }
 }
 
 async function handleRemove(item) {
   await library.removeEntry(item.mediaId)
-  toast.info(`${item.title} retiré de ta bibliothèque.`)
+  toast.info(translate('library.removed', { title: item.title }))
 }
+
+function openProgressDialog(item) {
+  progressItem.value = item
+}
+
 </script>
 
 <template>
@@ -87,10 +101,10 @@ async function handleRemove(item) {
         <div>
           <h1 class="text-xl sm:text-2xl font-extrabold text-white flex items-center gap-2">
             <BookOpen :size="20" style="color: var(--cyan);" />
-            <span>Bibliothèque personnelle</span>
+            <span>{{ translate('library.title') }}</span>
           </h1>
           <p class="text-xs font-semibold" style="color: var(--mu);">
-            Suis tes anime et mangas via AniList
+            {{ translate('library.subtitle') }}
           </p>
         </div>
       </div>
@@ -99,9 +113,9 @@ async function handleRemove(item) {
     <!-- Invité : invitation à se connecter -->
     <div v-if="!auth.isAuthenticated" class="oc-card p-8 text-center grid gap-4 justify-items-center">
       <BookOpen :size="36" style="color: var(--cyan);" />
-      <p class="font-extrabold text-white">Connecte-toi pour gérer ta bibliothèque personnelle</p>
+      <p class="font-extrabold text-white">{{ translate('library.loginRequired') }}</p>
       <p class="text-xs max-w-sm" style="color: var(--mu);">
-        Ajoute des anime et mangas, suis tes épisodes/chapitres lus et classe tes favoris.
+        {{ translate('library.loginDescription') }}
       </p>
       <button type="button" class="oc-btn oc-btn-cyan" @click="auth.openAuthModal('login')">
         <LogIn :size="16" />
@@ -113,41 +127,41 @@ async function handleRemove(item) {
       <!-- Statistiques personnelles -->
       <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
         <div class="oc-card p-3 text-center">
-          <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">Total</p>
+          <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">{{ translate('library.total') }}</p>
           <p class="text-xl font-extrabold text-white">{{ library.stats.total }}</p>
         </div>
         <div class="oc-card p-3 text-center">
-          <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">En cours</p>
+          <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">{{ translate('library.inProgress') }}</p>
           <p class="text-xl font-extrabold" style="color: var(--cyan);">{{ library.stats.active }}</p>
         </div>
         <div class="oc-card p-3 text-center">
-          <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">Terminés</p>
+          <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">{{ translate('library.completed') }}</p>
           <p class="text-xl font-extrabold" style="color: var(--grn);">{{ library.stats.completed }}</p>
         </div>
         <div class="oc-card p-3 text-center">
-          <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">Favoris</p>
+          <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">{{ translate('library.favorites') }}</p>
           <p class="text-xl font-extrabold" style="color: var(--yel);">{{ library.stats.favorites }}</p>
         </div>
         <div class="oc-card p-3 text-center col-span-2 sm:col-span-1">
-          <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">Ép. / Chap.</p>
+          <p class="text-[10px] font-bold uppercase" style="color: var(--mu);">{{ translate('library.episodesChapters') }}</p>
           <p class="text-xl font-extrabold text-white">{{ library.stats.totalProgress }}</p>
         </div>
       </div>
 
       <!-- Ajout rapide via AniList -->
       <div class="oc-card p-4 grid gap-3">
-        <form class="flex flex-col sm:flex-row gap-2" @submit.prevent="handleSearch">
+        <form data-tip="library-search" class="flex flex-col sm:flex-row gap-2" @submit.prevent="handleSearch">
           <div class="relative flex-1">
             <Search :size="16" class="absolute left-3.5 top-1/2 -translate-y-1/2" style="color: var(--mu);" />
             <input
               v-model="searchQuery"
               type="search"
               class="oc-input pl-10 text-sm"
-              placeholder="Ajouter un anime ou un manga depuis AniList…"
+              :placeholder="translate('library.searchPlaceholder')"
             />
           </div>
           <button type="submit" class="oc-btn oc-btn-cyan text-sm shrink-0" :disabled="searching">
-            {{ searching ? translate('common.loading') : 'Rechercher' }}
+            {{ searching ? translate('common.loading') : translate('common.searchButton') }}
           </button>
         </form>
 
@@ -179,7 +193,7 @@ async function handleRemove(item) {
               >
                 <Check v-if="library.hasMedia(media.id)" :size="12" />
                 <Plus v-else :size="12" />
-                <span>{{ library.hasMedia(media.id) ? 'Dans la liste' : 'Ajouter' }}</span>
+                <span>{{ library.hasMedia(media.id) ? translate('explore.inLibrary') : translate('explore.add') }}</span>
               </button>
             </div>
           </div>
@@ -196,18 +210,18 @@ async function handleRemove(item) {
           :class="{ 'oc-chip-active': typeFilter === t }"
           @click="typeFilter = t"
         >
-          {{ t === 'ALL' ? 'Tous' : t === 'ANIME' ? 'Anime' : 'Manga' }}
+          {{ t === 'ALL' ? translate('common.all') : t === 'ANIME' ? 'Anime' : 'Manga' }}
         </button>
       </div>
 
-      <div class="flex gap-2 overflow-x-auto oc-no-scrollbar pb-1">
+      <div data-tip="library-progress" class="flex gap-2 overflow-x-auto oc-no-scrollbar pb-1">
         <button
           type="button"
           class="oc-chip"
           :class="{ 'oc-chip-active': statusFilter === 'all' }"
           @click="statusFilter = 'all'"
         >
-          Tout
+          {{ translate('common.all') }}
         </button>
         <button
           type="button"
@@ -215,7 +229,7 @@ async function handleRemove(item) {
           :class="{ 'oc-chip-active': statusFilter === 'favorites' }"
           @click="statusFilter = 'favorites'"
         >
-          <Star :size="12" /> Favoris
+          <Star :size="12" /> {{ translate('library.favorites') }}
         </button>
         <button
           v-for="st in LIBRARY_STATUSES"
@@ -225,12 +239,17 @@ async function handleRemove(item) {
           :class="{ 'oc-chip-active': statusFilter === st.id }"
           @click="statusFilter = st.id"
         >
-          {{ st.label }}
+          {{ translate(`library.status.${st.id}`) }}
         </button>
       </div>
 
       <!-- Liste des œuvres enregistrées -->
-      <div v-if="filteredItems.length" class="grid sm:grid-cols-2 gap-3">
+      <ComicLoader
+        v-if="library.loading && !library.loaded"
+        :label="translate('loading.library')"
+      />
+
+      <div v-else-if="filteredItems.length" class="grid sm:grid-cols-2 gap-3">
         <article
           v-for="item in filteredItems"
           :key="item.mediaId"
@@ -292,33 +311,18 @@ async function handleRemove(item) {
                 </option>
               </select>
 
-              <div class="inline-flex items-center gap-1.5">
-                <button
-                  type="button"
-                  class="w-7 h-7 rounded-lg grid place-items-center cursor-pointer border"
-                  style="background: var(--s2); border-color: var(--bd);"
-                  @click="library.incrementProgress(item.mediaId, -1)"
-                >
-                  <Minus :size="12" />
-                </button>
-                <input
-                  type="number"
-                  min="0"
-                  :value="item.progress || 0"
-                  class="oc-input py-1 px-1.5 text-xs font-extrabold w-16 text-center"
-                  :aria-label="item.type === 'MANGA' ? 'Chapitre atteint' : 'Épisode atteint'"
-                  @change="library.setProgress(item.mediaId, $event.target.value)"
-                />
-                <span class="text-[11px] font-bold" style="color: var(--mu);">
-                  {{ item.type === 'MANGA' ? 'ch.' : 'ép.' }}
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-semibold" style="color: var(--mu);">
+                  {{ item.type === 'MANGA'
+                    ? translate('library.chapterProgress', { progress: item.progress || 0 })
+                    : translate('library.episodeProgress', { progress: item.progress || 0 }) }}
                 </span>
                 <button
                   type="button"
-                  class="w-7 h-7 rounded-lg grid place-items-center cursor-pointer"
-                  style="background: var(--cyan); color: var(--ink);"
-                  @click="library.incrementProgress(item.mediaId, 1)"
+                  class="oc-btn oc-btn-cyan text-xs py-1.5 px-2.5"
+                  @click="openProgressDialog(item)"
                 >
-                  <Plus :size="12" />
+                  {{ translate('library.updateProgress') }}
                 </button>
               </div>
             </div>
@@ -327,8 +331,10 @@ async function handleRemove(item) {
       </div>
 
       <div v-else class="oc-card p-8 text-center text-sm font-semibold" style="color: var(--mu);">
-        Aucune œuvre dans cette catégorie pour le moment. Utilise la recherche AniList ci-dessus pour commencer !
+        {{ translate('library.empty') }}
       </div>
     </template>
+
+    <LibraryProgressDialog :item="progressItem" @close="progressItem = null" />
   </section>
 </template>

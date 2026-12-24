@@ -42,12 +42,12 @@ export function getInitials(name) {
 
 export function getLanguageLabel(code) {
   const labels = {
-    fr: 'Français',
-    en: 'English',
-    es: 'Español',
-    ja: '日本語',
-    de: 'Deutsch',
-    pt: 'Português',
+    fr: '🇫🇷 Français',
+    en: '🇬🇧 English',
+    es: '🇪🇸 Español',
+    ja: '🇯🇵 日本語',
+    de: '🇩🇪 Deutsch',
+    pt: '🇵🇹 Português',
   }
   return labels[code] || String(code || '').toUpperCase()
 }

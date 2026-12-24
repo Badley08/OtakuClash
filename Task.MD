@@ -1,6 +1,9 @@
 # OtakuClash — Task.MD
 
+Légende : **X** = implémenté ; **O** = non implémenté ou non raccordé.
+
 - [X] Vue 3 + Vite + JS + CSS + Tailwind + DaisyUI
+- [X] Breakpoints réactifs VueUse et réduction des débordements mobiles
 - [X] Thème et élévations 3D otaku-clash.pages.dev
 - [X] Barre de navigation unique en bas
 - [X] Toasts (aucune alerte native)
@@ -23,13 +26,14 @@
 - [X] Hashtags & filtrage par langue
 - [X] Likes + double-clic Like
 - [X] Enregistrer / Favoris
-- [X] Commentaires + Likes sur commentaires + Réponses
+- [X] Commentaires de publications (Firestore)
+- [O] Likes et réponses aux commentaires persistants (actuellement locaux)
 - [X] Signalements
 - [X] Explorer (Utilisateurs, Publications, Hashtags, AniList)
 - [X] Recherche floue Fuse.js (masquée dans l'UI)
 - [X] Anti auto-abonnement / auto-blocage
 - [X] Profils publics (/u/:pseudo)
-- [X] Suivre / Se désabonner
+- [X] Suivre / Se désabonner synchronisé entre appareils en temps réel (Firestore)
 - [X] Blocage strict
 - [X] Modes spéciaux (Standard, Hikikomori, Yandere) avec persistance Firestore
 - [X] Personnalisation profil (bio, bannière, couleur)
@@ -58,15 +62,27 @@
 - [X] Messagerie privée 1-à-1 temps réel
 - [X] Forums par catégories + réponses
 - [X] Notifications internes
+- [X] Notifications système séparées des chats, suppression individuelle/groupée et toast à réception
+- [X] Diffusion d’annonces et d’informations système par le personnel (Firestore, sans Cloud Functions)
+- [X] Badges publics distincts pour fondateur, administration, modération et créateur
+- [X] Palettes personnalisables inspirées du splash screen
+- [X] Lecteur vidéo vertical, embeds sociaux sécurisés et partage par DM/lien
+- [X] Liens de publications directs avec états 403/404/500/503 dédiés (dont publication supprimée)
+- [X] Astuces contextuelles par contrôle, affichées une fois avec option de réaffichage permanent
 - [X] Espace Administration & Modération (signalements, rôles, mod_stats)
 - [X] firestore.rules
 - [X] Données de démo isolées/amovibles (seed.js)
-- [O] Références #œuvre intégrées directement dans le chat
-- [O] Demandes d'abonnement (comptes privés)
+- [X] Références #œuvre intégrées directement dans le chat
+- [X] Demandes d'abonnement pour comptes privés (accepter/refuser/annuler)
 - [O] Listes personnalisées / cercles d'amis
 - [O] Suivre des hashtags / œuvres
-- [O] Quêtes quotidiennes / hebdomadaires / mensuelles / annuelles
-- [O] Événements communautaires
+- [X] Missions quotidiennes facultatives, suivies via les récompenses Firestore existantes, sans séries ni pénalités
+- [O] Missions hebdomadaires, mensuelles et annuelles
+- [O] Événements communautaires raccordés dans la navigation (page non liée au routeur)
 - [O] Journal d'audit admin complet
-- [O] Validation XP 100% côté serveur (Cloud Functions)
-- [O] Vérification e-mail guidée dans l'UI
+- [X] Récompenses XP atomiques protégées par transactions et règles Firestore (Spark)
+- [X] Revalidation des totaux d’épisodes/chapitres AniList avant progression et XP
+- [O] Validation anti-triche des totaux AniList côté serveur (impossible à garantir avec un client Firestore seul)
+- [O] Compatibilité Spark des fonctionnalités encore dépendantes de Cloud Functions (Moments, suppressions, modération, participation aux événements)
+- [O] Vérification e-mail guidée dans l'UI (composant présent mais non raccordé)
+- [X] Logo vectoriel OtakuClash, splash screen manga et loader personnalisé

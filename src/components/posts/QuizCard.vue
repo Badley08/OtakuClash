@@ -22,11 +22,15 @@ const selectedIndex = computed(() => postsStore.quizAnswers[props.postId])
 const hasAnswered = computed(() => selectedIndex.value !== undefined)
 
 function chooseOption(index) {
-  requireAuth(() => {
+  requireAuth(async () => {
     const result = postsStore.answerQuiz(props.postId, index)
     if (result.alreadyAnswered) return
     if (result.correct) {
-      xpStore.awardXp(result.xpReward, 'Quiz')
+      await xpStore.awardXp(
+        'quiz_correct',
+        { resourceId: props.postId, answerIndex: index },
+        translate('xp.correctQuiz')
+      )
       toast.success(translate('post.quizCorrect'))
     } else {
       toast.info(translate('post.quizWrong'))

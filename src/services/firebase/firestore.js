@@ -5,15 +5,20 @@ import {
   doc,
   getDoc,
   getDocs,
+  getCountFromServer,
   limit,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
   where,
 } from 'firebase/firestore'
-import { firestoreDb } from './config.js'
+import { getFunctions, httpsCallable } from 'firebase/functions'
+import { firebaseApp, firestoreDb } from './config.js'
+
+const functions = getFunctions(firebaseApp)
 
 // Récupère le profil Firestore d'un utilisateur
 export async function fetchUserProfile(uid) {
@@ -24,27 +29,86 @@ export async function fetchUserProfile(uid) {
 // Crée ou met à jour le profil utilisateur
 export async function saveUserProfile(uid, payload) {
   const ref = doc(firestoreDb, 'users', uid)
-  await setDoc(
-    ref,
-    {
+  const publicProfileRef = doc(firestoreDb, 'public_profiles', uid)
+  await runTransaction(firestoreDb, async (transaction) => {
+    const snapshot = await transaction.get(ref)
+    const profile = { ...(snapshot.exists() ? snapshot.data() : {}), ...payload }
+    const updatedAt = serverTimestamp()
+    transaction.set(ref, {
       ...payload,
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true }
-  )
+      pseudo: String(profile.pseudo || ''),
+      pseudoLower: String(profile.pseudoLower || profile.pseudo || '').toLowerCase(),
+      avatarUrl: String(profile.avatarUrl || ''),
+      bio: String(profile.bio || ''),
+      isPrivate: Boolean(profile.isPrivate),
+      ...(profile.role ? { role: String(profile.role) } : {}),
+      ...(typeof profile.isFounderClaim === 'boolean' ? { isFounderClaim: profile.isFounderClaim } : {}),
+      updatedAt,
+    }, { merge: true })
+    transaction.set(publicProfileRef, {
+      pseudo: String(profile.pseudo || ''),
+      pseudoLower: String(profile.pseudoLower || profile.pseudo || '').toLowerCase(),
+      avatarUrl: String(profile.avatarUrl || ''),
+      bio: String(profile.bio || ''),
+      isPrivate: Boolean(profile.isPrivate),
+      role: String(profile.role || 'user'),
+      isFounder: profile.isFounderClaim === true,
+      updatedAt,
+    })
+  })
 }
 
-// Récupère les profils publics réels depuis Firestore (filtre isPrivate == false requis par les règles)
+// Récupère les profils publics et les fiches minimales des comptes privés.
 export async function fetchPublicUsers(maxCount = 50) {
-  const q = query(
-    collection(firestoreDb, 'users'),
-    where('isPrivate', '==', false),
+  const [publicSnapshot, privateSnapshot] = await Promise.all([
+    getDocs(query(
+      collection(firestoreDb, 'users'),
+      where('isPrivate', '==', false),
+      limit(maxCount)
+    )),
+    getDocs(query(
+      collection(firestoreDb, 'public_profiles'),
+      where('isPrivate', '==', true),
+      limit(maxCount)
+    )),
+  ])
+  const publicUsers = publicSnapshot.docs.map((item) => ({
+    uid: item.id,
+    ...item.data(),
+    isFounder: item.data().isFounderClaim === true,
+  }))
+  const privateUsers = privateSnapshot.docs.map((item) => ({ uid: item.id, ...item.data() }))
+  return [...publicUsers, ...privateUsers].filter((user) => user.pseudo)
+}
+
+export async function fetchPrivatePostsByAuthor(uid, maxCount = 25) {
+  const postsQuery = query(
+    collection(firestoreDb, 'posts'),
+    where('authorUid', '==', uid),
+    where('isPrivate', '==', true),
     limit(maxCount)
   )
-  const snap = await getDocs(q)
-  return snap.docs
-    .map((item) => ({ uid: item.id, ...item.data() }))
-    .filter((user) => user.pseudo)
+  const snapshot = await getDocs(postsQuery)
+  return snapshot.docs
+    .map((item) => ({
+      id: item.id,
+      ...item.data(),
+      createdAt: item.data().createdAt?.toMillis?.() || Date.now(),
+    }))
+    .sort((a, b) => b.createdAt - a.createdAt)
+}
+
+export async function fetchPostById(postId) {
+  const snapshot = await getDoc(doc(firestoreDb, 'posts', postId))
+  if (!snapshot.exists()) return null
+  const data = snapshot.data()
+  return {
+    id: snapshot.id,
+    ...data,
+    createdAt: data.createdAt?.toMillis?.() || Date.now(),
+    likes: Number(data.likes) || 0,
+    comments: Array.isArray(data.comments) ? data.comments : [],
+  }
 }
 
 // Récupère les publications publiques récentes (tri côté client pour éviter un index composite bloquant)
@@ -64,6 +128,20 @@ export async function fetchRecentPosts(maxCount = 25) {
     .sort((a, b) => b.createdAt - a.createdAt)
 }
 
+export async function countPublicPostsByHashtag(tag) {
+  const normalizedTag = String(tag || '').replace(/^#/, '').trim().toLowerCase()
+  if (!/^[\p{L}\p{N}_]+$/u.test(normalizedTag)) {
+    throw new Error('invalid_hashtag')
+  }
+  const matchingPosts = query(
+    collection(firestoreDb, 'posts'),
+    where('isPrivate', '==', false),
+    where('hashtags', 'array-contains', normalizedTag)
+  )
+  const snapshot = await getCountFromServer(matchingPosts)
+  return snapshot.data().count
+}
+
 // Publie un nouveau contenu dans Firestore
 export async function createFirestorePost(payload) {
   const ref = await addDoc(collection(firestoreDb, 'posts'), {
@@ -73,6 +151,11 @@ export async function createFirestorePost(payload) {
     createdAt: serverTimestamp(),
   })
   return ref.id
+}
+
+export async function deleteFirestorePost(postId) {
+  const result = await httpsCallable(functions, 'deleteOwnPost')({ postId })
+  return result.data.deleted
 }
 
 // Met à jour un like utilisateur dans la sous-collection likes
@@ -122,10 +205,15 @@ export async function sendFirestoreGroupMessage(groupId, payload) {
   return ref.id
 }
 
-// Retrait rapide d'un message (< 15s) côté Firestore
+// Retire le contenu d'un message de groupe pour tous les membres.
 export async function retractFirestoreGroupMessage(groupId, messageId) {
   const ref = doc(firestoreDb, 'groups', groupId, 'messages', messageId)
-  await updateDoc(ref, { retracted: true, text: '' })
+  await updateDoc(ref, {
+    retracted: true,
+    text: '',
+    mediaUrl: '',
+    mediaType: '',
+  })
 }
 
 // --- Bibliothèque personnelle AniList (users/{uid}/library/{mediaId}) ---

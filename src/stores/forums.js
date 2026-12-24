@@ -20,9 +20,12 @@ export const FORUM_CATEGORIES = [
 export const useForumsStore = defineStore('forums', () => {
   const topics = ref([])
   const loaded = ref(false)
+  const loading = ref(false)
   const activeCategory = ref('all')
 
   async function loadTopics() {
+    if (loading.value) return
+    loading.value = true
     try {
       topics.value = await fetchForumTopics(30)
     } catch (error) {
@@ -30,6 +33,7 @@ export const useForumsStore = defineStore('forums', () => {
       topics.value = []
     } finally {
       loaded.value = true
+      loading.value = false
     }
   }
 
@@ -101,6 +105,7 @@ export const useForumsStore = defineStore('forums', () => {
   return {
     topics,
     loaded,
+    loading,
     activeCategory,
     loadTopics,
     createTopic,

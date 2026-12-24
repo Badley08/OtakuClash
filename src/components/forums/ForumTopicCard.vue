@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth.js'
 import { useSettingsStore } from '@/stores/settings.js'
 import { useAuthGuard } from '@/composables/useAuthGuard.js'
 import { formatRelativeTime } from '@/utils/formatters.js'
+import { translate } from '@/i18n/index.js'
 
 // Carte modulaire d'un sujet de forum avec réponses dépliables
 const props = defineProps({
@@ -47,7 +48,7 @@ function submitReply() {
           class="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full w-fit"
           style="background: var(--s2); color: var(--cyan);"
         >
-          {{ topic.category }}
+          {{ translate(`forums.category.${topic.category}`) }}
         </span>
         <h3 class="text-base font-extrabold text-white leading-snug">{{ topic.title }}</h3>
         <p class="text-xs font-semibold" style="color: var(--mu);">
@@ -79,8 +80,8 @@ function submitReply() {
       </div>
 
       <form class="flex items-center gap-2" @submit.prevent="submitReply">
-        <input v-model="replyDraft" type="text" class="oc-input py-2 text-xs" placeholder="Répondre à cette discussion…" />
-        <button type="submit" class="oc-btn oc-btn-cyan py-2 px-3 shrink-0" aria-label="Envoyer">
+        <input v-model="replyDraft" type="text" class="oc-input py-2 text-xs" :placeholder="translate('forums.replyPlaceholder')" />
+        <button type="submit" class="oc-btn oc-btn-cyan py-2 px-3 shrink-0" :aria-label="translate('common.send')">
           <Send :size="14" />
         </button>
       </form>

@@ -1,8 +1,9 @@
 <script setup>
 import { useRouter } from 'vue-router'
 import { Home, RotateCcw } from 'lucide-vue-next'
+import { translate } from '@/i18n/index.js'
 
-// Gabarit réutilisable pour les pages d'erreur HTTP (404, 403, 502)
+// Gabarit réutilisable pour les pages d'erreur HTTP
 defineProps({
   code: { type: String, required: true },
   title: { type: String, required: true },
@@ -32,11 +33,11 @@ function reloadPage() {
       <div class="flex flex-wrap justify-center gap-3 pt-2">
         <button type="button" class="oc-btn oc-btn-cyan" @click="router.push('/')">
           <Home :size="17" />
-          <span>Accueil</span>
+          <span>{{ translate('err.backHome') }}</span>
         </button>
         <button type="button" class="oc-btn oc-btn-ghost" @click="reloadPage">
           <RotateCcw :size="17" />
-          <span>Recharger</span>
+          <span>{{ translate('err.reload') }}</span>
         </button>
       </div>
     </div>

@@ -1,6 +1,7 @@
 <script setup>
 import { useRouter } from 'vue-router'
 import { ArrowLeft, ShieldAlert } from 'lucide-vue-next'
+import { translate } from '@/i18n/index.js'
 
 // Politique DMCA et procédure de signalement pour atteinte au droit d'auteur
 const router = useRouter()
@@ -19,53 +20,47 @@ const router = useRouter()
       </button>
       <div class="flex items-center gap-2">
         <ShieldAlert :size="20" style="color: var(--cyan);" />
-        <h1 class="text-xl sm:text-2xl font-extrabold text-white">Politique DMCA & Droits d’auteur</h1>
+        <h1 class="text-xl sm:text-2xl font-extrabold text-white">{{ translate('legal.dmcaTitle') }}</h1>
       </div>
     </header>
 
     <article class="oc-card p-6 grid gap-5 text-sm leading-relaxed" style="color: var(--mu);">
       <p class="text-xs font-bold uppercase tracking-wide" style="color: var(--cyan);">
-        Dernière mise à jour : Décembre 2026 — OtakuClash
+        {{ translate('legal.lastUpdated') }}
       </p>
 
       <section class="grid gap-2">
-        <h2 class="text-base font-extrabold text-white">1. Contenus interdits</h2>
+        <h2 class="text-base font-extrabold text-white">{{ translate('legal.prohibitedTitle') }}</h2>
         <p>
-          OtakuClash respecte la propriété intellectuelle. Il est strictement interdit de publier ou de
-          partager des épisodes complets d’anime, des chapitres complets de manga, des scans non autorisés
-          ou toute œuvre protégée sans autorisation de son ayant droit.
+          {{ translate('legal.prohibitedDescription') }}
         </p>
       </section>
 
       <section class="grid gap-2">
-        <h2 class="text-base font-extrabold text-white">2. Déposer une notification DMCA</h2>
+        <h2 class="text-base font-extrabold text-white">{{ translate('legal.notificationTitle') }}</h2>
         <p>
-          Si tu es titulaire de droits d’auteur (ou représentant autorisé) et estimes qu’un contenu publié
-          sur OtakuClash enfreint tes droits, transmets un signalement comportant :
+          {{ translate('legal.notificationIntro') }}
         </p>
         <ul class="list-disc pl-5 grid gap-1">
-          <li>Ton identité complète et une adresse email de contact vérifiable.</li>
-          <li>L’identification précise de l’œuvre protégée concernée.</li>
-          <li>L’URL ou l’identifiant exact de la publication litigieuse sur OtakuClash.</li>
-          <li>Une déclaration de bonne foi attestant que l’utilisation signalée n’est pas autorisée.</li>
-          <li>Une déclaration d’exactitude des informations fournies et ta signature électronique.</li>
+          <li>{{ translate('legal.identity') }}</li>
+          <li>{{ translate('legal.work') }}</li>
+          <li>{{ translate('legal.url') }}</li>
+          <li>{{ translate('legal.goodFaith') }}</li>
+          <li>{{ translate('legal.accuracy') }}</li>
         </ul>
       </section>
 
       <section class="grid gap-2">
-        <h2 class="text-base font-extrabold text-white">3. Traitement et retrait</h2>
+        <h2 class="text-base font-extrabold text-white">{{ translate('legal.processingTitle') }}</h2>
         <p>
-          Après vérification d’une notification complète, le contenu concerné est retiré ou rendu inaccessible
-          dans les plus brefs délais. Les comptes auteurs de violations répétées peuvent faire l’objet d’une
-          suspension temporaire ou définitive.
+          {{ translate('legal.processingDescription') }}
         </p>
       </section>
 
       <section class="grid gap-2">
-        <h2 class="text-base font-extrabold text-white">4. Contre-notification et contact</h2>
+        <h2 class="text-base font-extrabold text-white">{{ translate('legal.counterNoticeTitle') }}</h2>
         <p>
-          En cas de retrait injustifié, l’auteur de la publication peut soumettre une contre-notification
-          motivée auprès de l’équipe de modération à :
+          {{ translate('legal.counterNoticeDescription') }}
           <span class="font-bold text-white">karlito2best@gmail.com</span>
         </p>
       </section>

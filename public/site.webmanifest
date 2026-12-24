@@ -1,0 +1,17 @@
+{
+  "name": "OtakuClash",
+  "short_name": "OtakuClash",
+  "description": "A home for every otaku passion.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070B1F",
+  "theme_color": "#070B1F",
+  "icons": [
+    {
+      "src": "/otakuclash-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

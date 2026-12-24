@@ -3,13 +3,16 @@ import {
   arrayRemove,
   arrayUnion,
   collection,
+  deleteDoc,
   doc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   updateDoc,
+  where,
 } from 'firebase/firestore'
 import { firestoreDb } from './config.js'
 
@@ -40,6 +43,43 @@ export function subscribeGroupMessages(groupId, onMessages, onError) {
   )
 }
 
+export async function fetchGroupAccessRequests(groupId) {
+  const requestQuery = query(
+    collection(firestoreDb, 'groups', groupId, 'join_requests'),
+    where('status', '==', 'pending')
+  )
+  const snapshot = await getDocs(requestQuery)
+  return snapshot.docs
+    .map((item) => ({
+      id: item.id,
+      ...item.data(),
+      createdAt: item.data().createdAt?.toMillis?.() || 0,
+    }))
+    .sort((a, b) => a.createdAt - b.createdAt)
+}
+
+export async function fetchGroupMutedMembers(groupId) {
+  const snapshot = await getDocs(collection(firestoreDb, 'groups', groupId, 'muted'))
+  return snapshot.docs.map((item) => ({
+    uid: item.id,
+    ...item.data(),
+    mutedUntil: item.data().mutedUntil?.toMillis?.() || 0,
+  }))
+}
+
+export function subscribeGroupMute(groupId, uid, onMute, onError) {
+  return onSnapshot(
+    doc(firestoreDb, 'groups', groupId, 'muted', uid),
+    (snapshot) => {
+      const mutedUntil = snapshot.exists() ? snapshot.data().mutedUntil?.toMillis?.() || 0 : 0
+      onMute(mutedUntil > Date.now() ? mutedUntil : 0)
+    },
+    (error) => {
+      if (typeof onError === 'function') onError(error)
+    }
+  )
+}
+
 // Envoie un message texte ou média (photo/vidéo) avec réponse éventuelle
 export async function sendGroupMessageDoc(groupId, payload) {
   const ref = await addDoc(collection(firestoreDb, 'groups', groupId, 'messages'), {
@@ -50,7 +90,7 @@ export async function sendGroupMessageDoc(groupId, payload) {
   return ref.id
 }
 
-// Annule l'envoi d'un message pour tous (< 15s)
+// Retire le contenu d'un message pour tous les membres.
 export async function retractGroupMessageDoc(groupId, messageId) {
   await updateDoc(doc(firestoreDb, 'groups', groupId, 'messages', messageId), {
     retracted: true,
@@ -58,6 +98,10 @@ export async function retractGroupMessageDoc(groupId, messageId) {
     mediaUrl: '',
     mediaType: '',
   })
+}
+
+export async function deleteGroupMessageDoc(groupId, messageId) {
+  await deleteDoc(doc(firestoreDb, 'groups', groupId, 'messages', messageId))
 }
 
 // Épingle ou désépingle un message en haut du groupe
@@ -78,18 +122,6 @@ export async function promoteGroupAdmin(groupId, targetUid) {
 export async function demoteGroupAdmin(groupId, targetUid) {
   await updateDoc(doc(firestoreDb, 'groups', groupId), {
     adminUids: arrayRemove(targetUid),
-  })
-}
-
-// Ajoute un membre au groupe
-export async function addGroupMember(groupId, member) {
-  await updateDoc(doc(firestoreDb, 'groups', groupId), {
-    memberUids: arrayUnion(member.uid),
-    members: arrayUnion({
-      uid: member.uid,
-      pseudo: member.pseudo,
-      avatarUrl: member.avatarUrl || '',
-    }),
   })
 }
 

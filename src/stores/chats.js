@@ -5,7 +5,7 @@ import {
   fetchGroups,
 } from '@/services/firebase/firestore.js'
 import {
-  addGroupMember,
+  deleteGroupMessageDoc,
   demoteGroupAdmin,
   promoteGroupAdmin,
   removeGroupMemberDoc,
@@ -15,22 +15,39 @@ import {
   subscribeGroupMessages,
   updateGroupMessageReactions,
   updateGroupSettingsDoc,
+  fetchGroupAccessRequests,
+  fetchGroupMutedMembers,
 } from '@/services/firebase/groups.js'
 import { firebaseAuth } from '@/services/firebase/config.js'
-
-const RETRACT_WINDOW_MS = 15000
+import { useAuthStore } from '@/stores/auth.js'
+import {
+  banGroupMember as banGroupMemberRequest,
+  addGroupMember as addGroupMemberRequest,
+  clearGroupMessages as clearGroupMessagesRequest,
+  fetchGroupBans,
+  joinGroup as joinGroupRequest,
+  leaveGroup as leaveGroupRequest,
+  muteGroupMember as muteGroupMemberRequest,
+  requestGroupAccess as requestGroupAccessRequest,
+  reviewGroupAccessRequest as reviewGroupAccessRequestCall,
+  unmuteGroupMember as unmuteGroupMemberRequest,
+  unbanGroupMember as unbanGroupMemberRequest,
+} from '@/services/firebase/moderation.js'
+import { createMessageReport } from '@/services/firebase/admin.js'
 
 // Store des groupes style WhatsApp : temps réel onSnapshot, rôles admin, épinglage et médias
 export const useChatsStore = defineStore('chats', () => {
+  const auth = useAuthStore()
   const groups = ref([])
   const activeGroupId = ref('')
   const liveMessages = ref([])
   const deletedLocalIds = ref([])
   const loaded = ref(false)
+  const loading = ref(false)
   let unsubscribeMessages = null
 
   const activeGroup = computed(
-    () => groups.value.find((group) => group.id === activeGroupId.value) || groups.value[0] || null
+    () => groups.value.find((group) => group.id === activeGroupId.value) || null
   )
 
   function stopMessagesListener() {
@@ -56,6 +73,8 @@ export const useChatsStore = defineStore('chats', () => {
   }
 
   async function loadRealGroups() {
+    if (loading.value) return
+    loading.value = true
     try {
       const remote = await fetchGroups(30)
       groups.value = remote.map((group) => ({
@@ -75,23 +94,40 @@ export const useChatsStore = defineStore('chats', () => {
         polls: Array.isArray(group.polls) ? group.polls : [],
         onlyAdminsCanSend: Boolean(group.onlyAdminsCanSend),
         inviteCode: String(group.inviteCode || ''),
+        joinMode: group.joinMode || (group.inviteCode ? 'code' : 'open'),
+        rules: String(group.rules || ''),
+        avatarUrl: String(group.avatarUrl || ''),
       }))
-      if (!activeGroupId.value && groups.value.length) {
-        selectGroup(groups.value[0].id)
-      } else if (activeGroupId.value) {
-        startMessagesListener(activeGroupId.value)
+      if (activeGroupId.value && groups.value.some((group) => group.id === activeGroupId.value)) {
+        selectGroup(activeGroupId.value)
+      } else {
+        activeGroupId.value = ''
+        stopMessagesListener()
       }
     } catch (error) {
       console.error('[OtakuClash] Erreur chargement groupes :', error)
       groups.value = []
     } finally {
       loaded.value = true
+      loading.value = false
     }
   }
 
   function selectGroup(groupId) {
     activeGroupId.value = groupId
-    startMessagesListener(groupId)
+    const group = groups.value.find((item) => item.id === groupId)
+    const uid = firebaseAuth.currentUser?.uid || ''
+    const canRead = group && (
+      isGlobalModerator(uid)
+      || isAdmin(group, uid)
+      || (group.memberUids || []).includes(uid)
+    )
+    if (canRead) {
+      startMessagesListener(groupId)
+    } else {
+      stopMessagesListener()
+      liveMessages.value = []
+    }
   }
 
   function isOwner(group, uid) {
@@ -103,16 +139,30 @@ export const useChatsStore = defineStore('chats', () => {
     return group.ownerUid === uid || (group.adminUids || []).includes(uid)
   }
 
+  function isGlobalModerator(uid) {
+    if (!uid || uid !== auth.user?.uid) return false
+    return (auth.isFounder && auth.user?.emailVerified)
+      || ['moderator', 'admin', 'owner'].includes(auth.profile?.role || '')
+  }
+
+  function canManageGroup(group, uid) {
+    return isAdmin(group, uid) || isGlobalModerator(uid)
+  }
+
   async function createGroup({
     name,
     description,
-    language = 'fr',
-    creatorPseudo = 'Créateur',
+    language = 'en',
+    creatorPseudo = '',
     creatorAvatar = '',
+    avatarUrl = '',
+    rules = '',
+    joinMode = 'open',
     onlyAdminsCanSend = false,
     inviteCode = '',
   }) {
     const ownerUid = firebaseAuth.currentUser?.uid || ''
+    if (!ownerUid) throw new Error('An authenticated user is required to create a group.')
     const creatorEntry = { uid: ownerUid, pseudo: creatorPseudo, avatarUrl: creatorAvatar }
     const groupData = {
       ownerUid,
@@ -121,28 +171,40 @@ export const useChatsStore = defineStore('chats', () => {
       members: ownerUid ? [creatorEntry] : [],
       pinnedMessage: null,
       onlyAdminsCanSend: Boolean(onlyAdminsCanSend),
-      inviteCode: String(inviteCode || '').trim(),
-      name,
-      description,
+      joinMode,
+      inviteCode: joinMode === 'code' ? String(inviteCode || '').trim() : '',
+      avatarUrl,
+      name: String(name || '').trim(),
+      description: String(description || '').trim(),
+      rules: String(rules || '').trim(),
       language,
       membersCount: 1,
     }
-    const localGroup = { id: `grp-${Date.now()}`, ...groupData }
-    groups.value.unshift(localGroup)
-    activeGroupId.value = localGroup.id
-
     try {
       const realId = await createFirestoreGroup(groupData)
-      localGroup.id = realId
+      const localGroup = { id: realId, ...groupData }
+      groups.value.unshift(localGroup)
       selectGroup(realId)
+      return localGroup
     } catch (error) {
       console.error('[OtakuClash] Erreur création groupe Firestore :', error)
+      throw error
     }
-    return localGroup
   }
 
-  async function sendMessage({ authorUid, author, isFounder, text, mediaUrl = '', mediaType = '', replyTo = null }) {
+  async function sendMessage({
+    authorUid,
+    author,
+    isFounder,
+    text,
+    mediaUrl = '',
+    mediaType = '',
+    replyTo = null,
+    mentions = [],
+    mentionAll = false,
+  }) {
     if (!activeGroup.value) return null
+    const members = new Set(activeGroup.value.memberUids || [])
     const payload = {
       authorUid,
       author,
@@ -150,6 +212,10 @@ export const useChatsStore = defineStore('chats', () => {
       text: String(text || '').trim(),
       mediaUrl,
       mediaType,
+      mentions: Array.isArray(mentions)
+        ? [...new Set(mentions.filter((uid) => typeof uid === 'string' && members.has(uid)))].slice(0, 50)
+        : [],
+      mentionAll: Boolean(mentionAll),
       replyTo: replyTo
         ? {
             id: replyTo.id,
@@ -162,35 +228,34 @@ export const useChatsStore = defineStore('chats', () => {
       return await sendGroupMessageDoc(activeGroup.value.id, payload)
     } catch (error) {
       console.error('[OtakuClash] Erreur envoi message Firestore :', error)
-      liveMessages.value.push({
-        id: `m-${Date.now()}`,
-        ...payload,
-        createdAt: Date.now(),
-        retracted: false,
-      })
-      return null
+      throw error
     }
   }
 
   function canRetractMessage(message, currentUid) {
     if (!message || message.retracted) return false
-    if (message.authorUid !== currentUid) return false
-    return Date.now() - message.createdAt < RETRACT_WINDOW_MS
+    return message.authorUid === currentUid
   }
 
-  async function retractForEveryone(message, currentUid) {
-    if (!activeGroup.value || !message || message.retracted) return false
-    const allowed = canRetractMessage(message, currentUid) || isAdmin(activeGroup.value, currentUid)
-    if (!allowed) return false
-    message.retracted = true
-    message.text = ''
-    message.mediaUrl = ''
-    message.mediaType = ''
+  async function removeMessageForEveryone(message, currentUid) {
+    const group = activeGroup.value
+    if (!group || !message || message.retracted) return false
+    const canManage = canManageGroup(group, currentUid)
+    const canRetract = canRetractMessage(message, currentUid)
+    if (!canManage && !canRetract) return false
     try {
-      await retractGroupMessageDoc(activeGroup.value.id, message.id)
+      if (canRetract && !canManage) {
+        await retractGroupMessageDoc(group.id, message.id)
+      } else {
+        if (group.pinnedMessage?.id === message.id) {
+          await updateGroupSettingsDoc(group.id, { pinnedMessage: null })
+          group.pinnedMessage = null
+        }
+        await deleteGroupMessageDoc(group.id, message.id)
+      }
       return true
     } catch (error) {
-      console.error('[OtakuClash] Erreur suppression pour tous :', error)
+      console.error('[OtakuClash] Erreur suppression du message :', error)
       return false
     }
   }
@@ -205,7 +270,7 @@ export const useChatsStore = defineStore('chats', () => {
   async function retractOrDeleteMessage(message, currentUid) {
     if (!activeGroup.value || !message) return null
     if (canRetractMessage(message, currentUid)) {
-      await retractForEveryone(message, currentUid)
+      await removeMessageForEveryone(message, currentUid)
       return 'retracted'
     }
     await deleteMessageLocally(message)
@@ -244,9 +309,9 @@ export const useChatsStore = defineStore('chats', () => {
   async function updateSettings(patch) {
     const group = activeGroup.value
     if (!group) return false
-    Object.assign(group, patch)
     try {
       await updateGroupSettingsDoc(group.id, patch)
+      Object.assign(group, patch)
       return true
     } catch (error) {
       console.error('[OtakuClash] Erreur paramètres groupe :', error)
@@ -254,14 +319,184 @@ export const useChatsStore = defineStore('chats', () => {
     }
   }
 
-  async function joinWithInviteCode(code, member) {
+  async function clearMessages() {
+    const group = activeGroup.value
+    if (!group || !canManageGroup(group, auth.user?.uid)) return false
+    try {
+      await clearGroupMessagesRequest(group.id)
+      liveMessages.value = []
+      group.pinnedMessage = null
+      return true
+    } catch (error) {
+      console.error('[OtakuClash] Erreur suppression de l’historique du groupe :', error)
+      return false
+    }
+  }
+
+  async function banMember(memberUid, reason = '') {
+    const group = activeGroup.value
+    if (!group || !canManageGroup(group, auth.user?.uid) || !memberUid) return false
+    try {
+      const result = await banGroupMemberRequest(group.id, memberUid, reason)
+      group.members = (group.members || []).filter((member) => member.uid !== memberUid)
+      group.memberUids = (group.memberUids || []).filter((uid) => uid !== memberUid)
+      group.adminUids = (group.adminUids || []).filter((uid) => uid !== memberUid)
+      group.membersCount = group.members.length
+      return result
+    } catch (error) {
+      console.error('[OtakuClash] Erreur bannissement membre du groupe :', error)
+      return false
+    }
+  }
+
+  async function unbanMember(memberUid) {
+    const group = activeGroup.value
+    if (!group || !canManageGroup(group, auth.user?.uid) || !memberUid) return false
+    try {
+      await unbanGroupMemberRequest(group.id, memberUid)
+      return true
+    } catch (error) {
+      console.error('[OtakuClash] Erreur levée de bannissement du groupe :', error)
+      return false
+    }
+  }
+
+  async function getBannedMembers() {
+    if (!activeGroup.value || !canManageGroup(activeGroup.value, auth.user?.uid)) return []
+    try {
+      return await fetchGroupBans(activeGroup.value.id)
+    } catch (error) {
+      console.error('[OtakuClash] Erreur chargement des bannissements du groupe :', error)
+      return []
+    }
+  }
+
+  async function reportMessage(message, reporterUid) {
+    const group = activeGroup.value
+    if (!group || !message?.id || !reporterUid) return false
+    try {
+      await createMessageReport({
+        targetType: 'group_message',
+        targetId: message.id,
+        targetUid: message.authorUid || '',
+        targetAuthor: message.author || '',
+        messagePreview: String(message.text || (message.mediaType ? `[${message.mediaType}]` : '')).slice(0, 500),
+        groupId: group.id,
+        reporterUid,
+        reason: 'Reported message',
+      })
+      return true
+    } catch (error) {
+      console.error('[OtakuClash] Erreur signalement message :', error)
+      return false
+    }
+  }
+
+  async function joinSelectedGroup(code = '') {
     const group = activeGroup.value
     if (!group) return { ok: false, reason: 'no_group' }
-    if (group.inviteCode && String(code || '').trim() !== group.inviteCode) {
-      return { ok: false, reason: 'invalid_code' }
+    try {
+      const result = await joinGroupRequest(group.id, String(code || '').trim())
+      if (result.member) {
+        if (!group.memberUids.includes(result.member.uid)) group.memberUids.push(result.member.uid)
+        if (!group.members.some((member) => member.uid === result.member.uid)) group.members.push(result.member)
+        group.membersCount = group.members.length
+      }
+      selectGroup(group.id)
+      return { ok: true, ...result }
+    } catch (error) {
+      console.error('[OtakuClash] Erreur pour rejoindre le groupe :', error)
+      throw error
     }
-    const ok = await inviteMember(member)
-    return { ok: true, added: ok }
+  }
+
+  async function requestGroupAccess(targetUid = '') {
+    const group = activeGroup.value
+    if (!group) return false
+    try {
+      return await requestGroupAccessRequest(group.id, targetUid)
+    } catch (error) {
+      console.error('[OtakuClash] Erreur demande d’accès au groupe :', error)
+      throw error
+    }
+  }
+
+  async function getGroupAccessRequests() {
+    const group = activeGroup.value
+    if (!group || !canManageGroup(group, auth.user?.uid)) return []
+    try {
+      return await fetchGroupAccessRequests(group.id)
+    } catch (error) {
+      console.error('[OtakuClash] Erreur chargement des demandes du groupe :', error)
+      throw error
+    }
+  }
+
+  async function reviewGroupAccessRequest(targetUid, decision) {
+    const group = activeGroup.value
+    if (!group || !canManageGroup(group, auth.user?.uid)) return false
+    try {
+      const result = await reviewGroupAccessRequestCall(group.id, targetUid, decision)
+      if (decision === 'approve') await loadRealGroups()
+      return result.reviewed
+    } catch (error) {
+      console.error('[OtakuClash] Erreur traitement demande du groupe :', error)
+      throw error
+    }
+  }
+
+  async function getGroupMutedMembers() {
+    const group = activeGroup.value
+    if (!group || !canManageGroup(group, auth.user?.uid)) return []
+    try {
+      return await fetchGroupMutedMembers(group.id)
+    } catch (error) {
+      console.error('[OtakuClash] Erreur chargement des membres en sourdine :', error)
+      throw error
+    }
+  }
+
+  async function muteMember(memberUid, durationMinutes) {
+    const group = activeGroup.value
+    if (!group || !canManageGroup(group, auth.user?.uid)) return false
+    try {
+      await muteGroupMemberRequest(group.id, memberUid, durationMinutes)
+      return true
+    } catch (error) {
+      console.error('[OtakuClash] Erreur mise en sourdine du membre :', error)
+      throw error
+    }
+  }
+
+  async function unmuteMember(memberUid) {
+    const group = activeGroup.value
+    if (!group || !canManageGroup(group, auth.user?.uid)) return false
+    try {
+      await unmuteGroupMemberRequest(group.id, memberUid)
+      return true
+    } catch (error) {
+      console.error('[OtakuClash] Erreur réactivation du membre :', error)
+      throw error
+    }
+  }
+
+  async function leaveActiveGroup() {
+    const group = activeGroup.value
+    if (!group) return false
+    try {
+      await leaveGroupRequest(group.id)
+      group.memberUids = group.memberUids.filter((uid) => uid !== auth.user?.uid)
+      group.members = group.members.filter((member) => member.uid !== auth.user?.uid)
+      group.adminUids = group.adminUids.filter((uid) => uid !== auth.user?.uid)
+      group.membersCount = group.members.length
+      activeGroupId.value = ''
+      stopMessagesListener()
+      liveMessages.value = []
+      return true
+    } catch (error) {
+      console.error('[OtakuClash] Erreur pour quitter le groupe :', error)
+      throw error
+    }
   }
 
   async function togglePinMessage(message) {
@@ -272,6 +507,7 @@ export const useChatsStore = defineStore('chats', () => {
         ? null
         : {
             id: message.id,
+            authorUid: message.authorUid || '',
             author: message.author,
             text: message.text || (message.mediaType === 'video' ? 'Vidéo' : 'Photo'),
           }
@@ -315,15 +551,14 @@ export const useChatsStore = defineStore('chats', () => {
     const group = activeGroup.value
     if (!group || !member?.uid) return false
     if (group.memberUids.includes(member.uid)) return false
-    group.memberUids.push(member.uid)
-    group.members.push({
-      uid: member.uid,
-      pseudo: member.pseudo,
-      avatarUrl: member.avatarUrl || '',
-    })
-    group.membersCount = group.members.length
     try {
-      await addGroupMember(group.id, member)
+      const result = await addGroupMemberRequest(group.id, member.uid)
+      const newMember = result.member || member
+      if (!group.memberUids.includes(member.uid)) group.memberUids.push(member.uid)
+      if (!group.members.some((item) => item.uid === member.uid)) {
+        group.members.push(newMember)
+      }
+      group.membersCount = group.members.length
       return true
     } catch (error) {
       console.error('[OtakuClash] Erreur invitation membre :', error)
@@ -407,20 +642,35 @@ export const useChatsStore = defineStore('chats', () => {
     liveMessages,
     deletedLocalIds,
     loaded,
+    loading,
     loadRealGroups,
     selectGroup,
     stopMessagesListener,
     isOwner,
     isAdmin,
+    isGlobalModerator,
+    canManageGroup,
     createGroup,
     sendMessage,
     canRetractMessage,
-    retractForEveryone,
+    removeMessageForEveryone,
     deleteMessageLocally,
     retractOrDeleteMessage,
     toggleReaction,
     updateSettings,
-    joinWithInviteCode,
+    clearMessages,
+    banMember,
+    unbanMember,
+    getBannedMembers,
+    reportMessage,
+    joinSelectedGroup,
+    requestGroupAccess,
+    getGroupAccessRequests,
+    reviewGroupAccessRequest,
+    getGroupMutedMembers,
+    muteMember,
+    unmuteMember,
+    leaveActiveGroup,
     createPoll,
     votePoll,
     deletePoll,

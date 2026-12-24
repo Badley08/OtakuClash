@@ -1,13 +1,16 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { BookOpen, Tv, Star, ExternalLink } from 'lucide-vue-next'
+import { BookOpen, Tv, Star, ExternalLink, Pencil } from 'lucide-vue-next'
 import { getStatusLabel } from '@/stores/library.js'
+import { translate } from '@/i18n/index.js'
 
 // Vitrine modulaire des œuvres Lus (mangas/manhwas/webtoons/light novels) et Vus (anime)
 const props = defineProps({
   items: { type: Array, default: () => [] },
   title: { type: String, default: 'Œuvres' },
+  editable: { type: Boolean, default: false },
 })
+const emit = defineEmits(['update-progress'])
 
 const tab = ref('read') // 'read' | 'watched'
 
@@ -26,9 +29,9 @@ const visibleItems = computed(() =>
 function progressLabel(item) {
   const value = Number(item.progress) || 0
   if (item.type === 'MANGA') {
-    return `Arrêté au chap. ${value}`
+    return translate('library.chapterProgress', { progress: value })
   }
-  return `Arrêté à l’ép. ${value}`
+  return translate('library.episodeProgress', { progress: value })
 }
 </script>
 
@@ -48,7 +51,7 @@ function progressLabel(item) {
           @click="tab = 'read'"
         >
           <BookOpen :size="12" />
-          <span>Lus ({{ readItems.length }})</span>
+          <span>{{ translate('library.read') }} ({{ readItems.length }})</span>
         </button>
 
         <button
@@ -58,7 +61,7 @@ function progressLabel(item) {
           @click="tab = 'watched'"
         >
           <Tv :size="12" />
-          <span>Vus ({{ watchedItems.length }})</span>
+          <span>{{ translate('library.watched') }} ({{ watchedItems.length }})</span>
         </button>
       </div>
     </div>
@@ -88,6 +91,16 @@ function progressLabel(item) {
           <p class="text-[11px] font-semibold" style="color: var(--mu);">
             {{ progressLabel(item) }}
           </p>
+          <button
+            v-if="editable"
+            type="button"
+            class="mt-1 inline-flex items-center gap-1 text-[10px] font-extrabold w-fit cursor-pointer"
+            style="color: var(--cyan);"
+            @click="emit('update-progress', item)"
+          >
+            <Pencil :size="11" />
+            {{ translate('library.updateProgress') }}
+          </button>
         </div>
         <a
           v-if="item.siteUrl"
@@ -96,7 +109,7 @@ function progressLabel(item) {
           rel="noopener noreferrer"
           class="p-1.5 rounded-lg shrink-0"
           style="color: var(--mu);"
-          title="Voir sur AniList"
+          :title="translate('library.openAniList')"
         >
           <ExternalLink :size="13" />
         </a>
@@ -110,8 +123,8 @@ function progressLabel(item) {
     >
       {{
         tab === 'read'
-          ? 'Aucun manga, manhua, webtoon ou light novel ajouté pour le moment.'
-          : 'Aucun anime ajouté pour le moment.'
+          ? translate('library.noRead')
+          : translate('library.noWatched')
       }}
     </p>
   </div>

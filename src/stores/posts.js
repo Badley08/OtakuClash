@@ -4,6 +4,7 @@ import { fuzzySearchItems } from '@/services/search/fuzzy.js'
 import {
   addPostComment,
   createFirestorePost,
+  deleteFirestorePost,
   fetchRecentPosts,
   setPostLike,
 } from '@/services/firebase/firestore.js'
@@ -99,18 +100,25 @@ export const usePostsStore = defineStore('posts', () => {
     ])
   }
 
-  function toggleLike(postId, forceLike = false) {
+  async function toggleLike(postId, forceLike = false) {
     const target = posts.value.find((item) => item.id === postId)
     if (!target) return false
     if (forceLike && target.likedByMe) return true
+    const previousLiked = target.likedByMe
+    const previousLikes = target.likes
     target.likedByMe = !target.likedByMe
     target.likes += target.likedByMe ? 1 : -1
 
     const uid = firebaseAuth.currentUser?.uid
     if (uid) {
-      setPostLike(postId, uid, target.likedByMe).catch((error) => {
+      try {
+        await setPostLike(postId, uid, target.likedByMe)
+      } catch (error) {
+        target.likedByMe = previousLiked
+        target.likes = previousLikes
         console.error('[OtakuClash] Erreur like Firestore :', error)
-      })
+        throw error
+      }
     }
     return target.likedByMe
   }
@@ -132,14 +140,20 @@ export const usePostsStore = defineStore('posts', () => {
     return target.savedByMe
   }
 
-  function addComment(postId, authorName, text) {
+  async function addComment(postId, authorName, text) {
     const target = posts.value.find((item) => item.id === postId)
     if (!target) return false
     const cleanText = text.trim()
-    const comment = {
-      id: `c-${Date.now()}`,
+    const authorUid = firebaseAuth.currentUser?.uid || ''
+    const commentId = await addPostComment(postId, {
       author: authorName,
-      authorUid: firebaseAuth.currentUser?.uid || '',
+      authorUid,
+      text: cleanText,
+    })
+    const comment = {
+      id: commentId,
+      author: authorName,
+      authorUid,
       text: cleanText,
       createdAt: Date.now(),
       likes: 0,
@@ -147,15 +161,7 @@ export const usePostsStore = defineStore('posts', () => {
       replies: [],
     }
     target.comments.push(comment)
-
-    addPostComment(postId, {
-      author: authorName,
-      authorUid: firebaseAuth.currentUser?.uid || '',
-      text: cleanText,
-    }).catch((error) => {
-      console.error('[OtakuClash] Erreur commentaire Firestore :', error)
-    })
-    return true
+    return commentId
   }
 
   function toggleCommentLike(postId, commentId) {
@@ -197,28 +203,43 @@ export const usePostsStore = defineStore('posts', () => {
 
   async function addPost(postPayload) {
     const authorUid = firebaseAuth.currentUser?.uid || postPayload.author?.uid || ''
-    const tempId = `post-${Date.now()}`
-    const localPost = {
-      id: tempId,
-      authorUid,
-      createdAt: Date.now(),
-      likes: 0,
-      likedByMe: false,
-      savedByMe: false,
-      comments: [],
-      ...postPayload,
-    }
-    posts.value.unshift(localPost)
-
     try {
       const realId = await createFirestorePost({
         ...postPayload,
         authorUid,
       })
-      localPost.id = realId
+      posts.value.unshift({
+        id: realId,
+        authorUid,
+        createdAt: Date.now(),
+        likes: 0,
+        likedByMe: false,
+        savedByMe: false,
+        comments: [],
+        ...postPayload,
+      })
+      return realId
     } catch (error) {
       console.error('[OtakuClash] Erreur création publication Firestore :', error)
+      throw error
     }
+  }
+
+  async function deletePost(postId) {
+    const target = posts.value.find((post) => post.id === postId)
+    const uid = firebaseAuth.currentUser?.uid
+    if (!target || !uid || target.authorUid !== uid) return false
+
+    const deleted = await deleteFirestorePost(postId)
+    if (!deleted) return false
+    posts.value = posts.value.filter((post) => post.id !== postId)
+    savedIds.value = savedIds.value.filter((id) => id !== postId)
+    try {
+      localStorage.setItem(SAVED_KEY, JSON.stringify(savedIds.value))
+    } catch {
+      // Keep the persisted post deletion successful if local storage is unavailable.
+    }
+    return true
   }
 
   return {
@@ -243,5 +264,6 @@ export const usePostsStore = defineStore('posts', () => {
     addCommentReply,
     answerQuiz,
     addPost,
+    deletePost,
   }
 })

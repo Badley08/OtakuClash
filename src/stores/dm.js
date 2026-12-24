@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import {
   buildConversationId,
+  deleteDmMessageDoc,
   ensureConversationDoc,
   fetchUserConversations,
   retractDmMessageDoc,
@@ -9,8 +10,7 @@ import {
   subscribeDmMessages,
 } from '@/services/firebase/dm.js'
 import { firebaseAuth } from '@/services/firebase/config.js'
-
-const RETRACT_WINDOW_MS = 15000
+import { createMessageReport } from '@/services/firebase/admin.js'
 
 // Store de messagerie privée 1-à-1 en temps réel
 export const useDmStore = defineStore('dm', () => {
@@ -19,6 +19,7 @@ export const useDmStore = defineStore('dm', () => {
   const liveMessages = ref([])
   const deletedLocalIds = ref([])
   const loaded = ref(false)
+  const loading = ref(false)
   let unsubscribe = null
 
   const activeConversation = computed(
@@ -54,16 +55,23 @@ export const useDmStore = defineStore('dm', () => {
       loaded.value = true
       return
     }
+    if (loading.value) return
+    loading.value = true
     try {
       conversations.value = await fetchUserConversations(uid)
-      if (!activeConversationId.value && conversations.value.length) {
-        selectConversation(conversations.value[0].id)
+      if (activeConversationId.value && conversations.value.some((conversation) => conversation.id === activeConversationId.value)) {
+        selectConversation(activeConversationId.value)
+      } else if (activeConversationId.value) {
+        activeConversationId.value = ''
+        stopListener()
+        liveMessages.value = []
       }
     } catch (error) {
       console.error('[OtakuClash] Erreur chargement conversations :', error)
       conversations.value = []
     } finally {
       loaded.value = true
+      loading.value = false
     }
   }
 
@@ -87,20 +95,13 @@ export const useDmStore = defineStore('dm', () => {
       updatedAt: Date.now(),
     }
 
+    await ensureConversationDoc(convId, {
+      participants: convData.participants,
+      participantProfiles: convData.participantProfiles,
+    })
     const exists = conversations.value.some((c) => c.id === convId)
-    if (!exists) {
-      conversations.value.unshift(convData)
-    }
+    if (!exists) conversations.value.unshift(convData)
     selectConversation(convId)
-
-    try {
-      await ensureConversationDoc(convId, {
-        participants: convData.participants,
-        participantProfiles: convData.participantProfiles,
-      })
-    } catch (error) {
-      console.error('[OtakuClash] Erreur création conversation :', error)
-    }
     return convId
   }
 
@@ -117,34 +118,65 @@ export const useDmStore = defineStore('dm', () => {
       await sendDmMessageDoc(activeConversationId.value, payload)
     } catch (error) {
       console.error('[OtakuClash] Erreur envoi message privé :', error)
-      liveMessages.value.push({
-        id: `dm-${Date.now()}`,
-        ...payload,
-        createdAt: Date.now(),
-        retracted: false,
-      })
+      throw error
     }
   }
 
   function canRetract(message, currentUid) {
-    if (!message || message.retracted || message.authorUid !== currentUid) return false
-    return Date.now() - message.createdAt < RETRACT_WINDOW_MS
+    return Boolean(message && !message.retracted && message.authorUid === currentUid)
   }
 
-  async function removeMessage(message, currentUid) {
-    if (!activeConversationId.value || !message) return null
-    if (canRetract(message, currentUid)) {
-      try {
-        await retractDmMessageDoc(activeConversationId.value, message.id)
-      } catch (error) {
-        console.error('[OtakuClash] Erreur retrait message privé :', error)
-      }
-      return 'retracted'
-    }
+  async function removeMessage(message) {
+    if (!message) return null
     if (!deletedLocalIds.value.includes(message.id)) {
       deletedLocalIds.value.push(message.id)
     }
     return 'deleted_local'
+  }
+
+  async function removeMessageForEveryone(message, currentUid, canModerate = false) {
+    const convId = activeConversationId.value
+    if (!convId || !message) return false
+    try {
+      if (canRetract(message, currentUid)) {
+        await retractDmMessageDoc(convId, message.id)
+      } else if (canModerate) {
+        await deleteDmMessageDoc(convId, message.id)
+      } else {
+        return false
+      }
+      const conversation = conversations.value.find((item) => item.id === convId)
+      if (conversation?.lastMessageId === message.id) {
+        conversation.lastMessage = ''
+        conversation.lastMessageId = ''
+      }
+      return true
+    } catch (error) {
+      console.error('[OtakuClash] Erreur suppression globale message privé :', error)
+      throw error
+    }
+  }
+
+  async function reportMessage(message, reporterUid) {
+    const conversation = activeConversation.value
+    if (!conversation || !message?.id || !reporterUid) return false
+    const targetUid = message.authorUid || (conversation.participants || []).find((uid) => uid !== reporterUid) || ''
+    try {
+      await createMessageReport({
+        targetType: 'dm_message',
+        targetId: message.id,
+        targetUid,
+        targetAuthor: message.author || '',
+        messagePreview: String(message.text || (message.mediaType ? `[${message.mediaType}]` : '')).slice(0, 500),
+        conversationId: conversation.id,
+        reporterUid,
+        reason: 'Reported private message',
+      })
+      return true
+    } catch (error) {
+      console.error('[OtakuClash] Erreur signalement message privé :', error)
+      return false
+    }
   }
 
   return {
@@ -154,12 +186,15 @@ export const useDmStore = defineStore('dm', () => {
     liveMessages,
     deletedLocalIds,
     loaded,
+    loading,
     loadConversations,
     selectConversation,
     openWithUser,
     sendMessage,
     canRetract,
     removeMessage,
+    removeMessageForEveryone,
+    reportMessage,
     stopListener,
   }
 })

@@ -1,5 +1,5 @@
 <script setup>
-import { Reply, Pin, Copy, Undo2, Trash2, X } from 'lucide-vue-next'
+import { Reply, Pin, Copy, Undo2, Trash2, X, Flag, Ban } from 'lucide-vue-next'
 import { translate } from '@/i18n/index.js'
 
 // Menu contextuel mobile/PC façon WhatsApp (appui long ou clic droit)
@@ -7,11 +7,13 @@ defineProps({
   message: { type: Object, required: true },
   canRetract: { type: Boolean, default: false },
   canDeleteForAll: { type: Boolean, default: false },
+  canReport: { type: Boolean, default: false },
+  canBanAuthor: { type: Boolean, default: false },
   canPin: { type: Boolean, default: false },
   myReactions: { type: Array, default: () => [] },
 })
 
-const emit = defineEmits(['close', 'reply', 'pin', 'copy', 'remove', 'remove-all', 'react'])
+const emit = defineEmits(['close', 'reply', 'pin', 'copy', 'remove', 'remove-all', 'react', 'report', 'ban-author'])
 
 const QUICK_REACTIONS = ['❤️', '😂', '🔥', '😮', '😢', '👍']
 </script>
@@ -39,7 +41,7 @@ const QUICK_REACTIONS = ['❤️', '😂', '🔥', '😮', '😢', '👍']
                 ? 'background: var(--s2); border-color: var(--cyan);'
                 : 'border-color: transparent;'
             "
-            :title="myReactions.includes(emoji) ? 'Retirer la réaction' : 'Réagir'"
+            :title="myReactions.includes(emoji) ? translate('chats.removeReaction') : translate('chats.react')"
             @click="emit('react', emoji); emit('close')"
           >
             {{ emoji }}
@@ -52,7 +54,7 @@ const QUICK_REACTIONS = ['❤️', '😂', '🔥', '😮', '😢', '👍']
           style="background: var(--s2); border-color: var(--cyan); color: var(--mu);"
         >
           <p class="font-extrabold text-[10px]" style="color: var(--cyan);">{{ message.author }}</p>
-          <p class="truncate text-white">{{ message.text || 'Média' }}</p>
+          <p class="truncate text-white">{{ message.text || translate('chats.media') }}</p>
         </div>
 
         <!-- Actions -->
@@ -64,7 +66,7 @@ const QUICK_REACTIONS = ['❤️', '😂', '🔥', '😮', '😢', '👍']
             @click="emit('reply', message); emit('close')"
           >
             <Reply :size="16" style="color: var(--cyan);" />
-            <span>Répondre</span>
+            <span>{{ translate('chats.reply') }}</span>
           </button>
 
           <button
@@ -75,7 +77,7 @@ const QUICK_REACTIONS = ['❤️', '😂', '🔥', '😮', '😢', '👍']
             @click="emit('copy', message); emit('close')"
           >
             <Copy :size="16" style="color: var(--cyan);" />
-            <span>Copier le texte</span>
+            <span>{{ translate('chats.copyText') }}</span>
           </button>
 
           <button
@@ -86,7 +88,7 @@ const QUICK_REACTIONS = ['❤️', '😂', '🔥', '😮', '😢', '👍']
             @click="emit('pin', message); emit('close')"
           >
             <Pin :size="16" style="color: var(--yel);" />
-            <span>Épingler</span>
+            <span>{{ translate('chats.pin') }}</span>
           </button>
 
           <button
@@ -97,7 +99,29 @@ const QUICK_REACTIONS = ['❤️', '😂', '🔥', '😮', '😢', '👍']
             @click="emit('remove-all', message); emit('close')"
           >
             <Undo2 :size="16" />
-            <span>Supprimer pour tout le monde</span>
+            <span>{{ translate('chats.deleteEveryone') }}</span>
+          </button>
+
+          <button
+            v-if="canReport"
+            type="button"
+            class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold text-white cursor-pointer hover:brightness-110"
+            style="background: var(--s2);"
+            @click="emit('report', message); emit('close')"
+          >
+            <Flag :size="16" style="color: var(--yel);" />
+            <span>{{ translate('chats.report') }}</span>
+          </button>
+
+          <button
+            v-if="canBanAuthor"
+            type="button"
+            class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold cursor-pointer hover:brightness-110"
+            style="background: rgba(255, 59, 92, 0.16); color: var(--red);"
+            @click="emit('ban-author', message); emit('close')"
+          >
+            <Ban :size="16" />
+            <span>{{ translate('chats.banAuthor') }}</span>
           </button>
 
           <button

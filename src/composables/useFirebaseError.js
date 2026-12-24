@@ -43,6 +43,18 @@ export function useFirebaseError() {
       return '429'
     }
 
+    if (code === 'internal') {
+      if (showPage) errorStore.setError('500', retry)
+      else toast.error(translate('err.500Desc'))
+      return '500'
+    }
+
+    if (code === 'unavailable') {
+      if (showPage) errorStore.setError('503', retry)
+      else toast.error(translate('err.503Desc'))
+      return '503'
+    }
+
     if (showPage) errorStore.setError('502', retry)
     else toast.error(translate('err.502Desc'))
     return '502'

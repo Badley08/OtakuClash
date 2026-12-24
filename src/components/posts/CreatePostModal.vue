@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import {
   X,
   ArrowLeft,
@@ -18,6 +18,7 @@ import { useToastStore } from '@/stores/toast.js'
 import { extractHashtags, validateMediaFile } from '@/utils/validation.js'
 import { uploadMediaToCloudinary } from '@/services/cloudinary/upload.js'
 import { getLanguageLabel } from '@/utils/formatters.js'
+import { countPublicPostsByHashtag } from '@/services/firebase/firestore.js'
 import { translate } from '@/i18n/index.js'
 
 // Modale de création progressive en 3 étapes courtes (réduit la charge cognitive)
@@ -33,6 +34,7 @@ const language = ref(settings.uiLocale || 'fr')
 const title = ref('')
 const description = ref('')
 const hashtagsText = ref('')
+const hashtagUsage = ref({})
 const uploading = ref(false)
 
 // Champs citation
@@ -50,12 +52,14 @@ const localFile = ref(null)
 const quizQuestion = ref('')
 const quizOptions = ref(['', '', '', ''])
 const quizCorrectIndex = ref(0)
+let hashtagCountTimer = null
+let hashtagCountRequest = 0
 
 const POST_TYPES = [
-  { id: 'citation', icon: Quote, label: 'post.citation', desc: 'Réplique culte avec bannière' },
-  { id: 'quiz', icon: HelpCircle, label: 'post.quiz', desc: 'Question à 4 choix (+XP)' },
-  { id: 'image', icon: ImageIcon, label: 'post.image', desc: 'Fanart, capture ou photo' },
-  { id: 'video', icon: Video, label: 'post.video', desc: 'Clip court ou edit anime' },
+  { id: 'citation', icon: Quote, label: 'post.citation', desc: 'post.quoteDesc' },
+  { id: 'quiz', icon: HelpCircle, label: 'post.quiz', desc: 'post.quizDesc' },
+  { id: 'image', icon: ImageIcon, label: 'post.image', desc: 'post.imageDesc' },
+  { id: 'video', icon: Video, label: 'post.video', desc: 'post.videoDesc' },
 ]
 
 watch(
@@ -68,12 +72,38 @@ watch(
   }
 )
 
+watch(hashtagsText, (value) => {
+  if (hashtagCountTimer) clearTimeout(hashtagCountTimer)
+  const tags = extractHashtags(value)
+  const requestId = ++hashtagCountRequest
+  hashtagUsage.value = {}
+  if (!tags.length) return
+
+  hashtagCountTimer = setTimeout(async () => {
+    const counts = await Promise.all(tags.map(async (tag) => {
+      try {
+        return [tag, await countPublicPostsByHashtag(tag)]
+      } catch (error) {
+        console.error(`[OtakuClash] Erreur comptage du hashtag #${tag} :`, error)
+        return [tag, null]
+      }
+    }))
+    if (requestId === hashtagCountRequest) {
+      hashtagUsage.value = Object.fromEntries(counts)
+    }
+  }, 400)
+})
+
+onBeforeUnmount(() => {
+  if (hashtagCountTimer) clearTimeout(hashtagCountTimer)
+})
+
 const progressPercent = computed(() => Math.round((step.value / 3) * 100))
 
 const stepSubtitle = computed(() => {
-  if (step.value === 1) return 'Étape 1 / 3 · Choisis le format'
-  if (step.value === 2) return 'Étape 2 / 3 · Ajoute ton contenu'
-  return 'Étape 3 / 3 · Titre, langue & hashtags'
+  if (step.value === 1) return translate('post.stepType')
+  if (step.value === 2) return translate('post.stepContent')
+  return translate('post.stepDetails')
 })
 
 function closeModal() {
@@ -94,7 +124,7 @@ function handleFileSelect(event) {
   if (!file) return
   const check = validateMediaFile(file, postType.value === 'video' ? 'video' : 'image')
   if (!check.ok) {
-    toast.error('Fichier refusé : vérifie le format et la taille (5 Mo image, 20 Mo vidéo).')
+    toast.error(translate('post.fileRejected'))
     event.target.value = ''
     return
   }
@@ -104,17 +134,17 @@ function handleFileSelect(event) {
 function nextFromContent() {
   if (postType.value === 'citation') {
     if (!citationText.value.trim() || !citationSpeaker.value.trim()) {
-      toast.warning('Renseigne la citation et son auteur.')
+      toast.warning(translate('post.quoteRequired'))
       return
     }
   } else if (postType.value === 'quiz') {
     const cleaned = quizOptions.value.map((opt) => opt.trim())
     if (!quizQuestion.value.trim() || cleaned.some((opt) => !opt)) {
-      toast.warning('Complète la question et les 4 réponses.')
+      toast.warning(translate('post.quizRequired'))
       return
     }
   } else if (!localFile.value && !mediaUrl.value.trim()) {
-    toast.warning('Importe un fichier ou ajoute un lien média.')
+    toast.warning(translate('post.mediaRequired'))
     return
   }
   step.value = 3
@@ -122,7 +152,7 @@ function nextFromContent() {
 
 async function handleSubmit() {
   if (!title.value.trim()) {
-    toast.warning('Ajoute un titre à ta publication.')
+    toast.warning(translate('post.titleRequired'))
     return
   }
 
@@ -175,14 +205,16 @@ async function handleSubmit() {
       }
     }
 
-    await postsStore.addPost(payload)
-    xpStore.awardXp(10, 'Publication')
+    const postId = await postsStore.addPost(payload)
+    await xpStore.awardXp('post', { resourceId: postId }, translate('post.postXp'))
     toast.success(translate('toast.postCreated'))
     resetForm()
     closeModal()
   } catch (error) {
     console.error('[OtakuClash] Erreur publication :', error)
-    toast.error(translate('err.502Desc'))
+    toast.error(error?.message === 'cloudinary_not_configured'
+      ? translate('media.hostingUnavailable')
+      : translate('err.502Desc'))
   } finally {
     uploading.value = false
   }
@@ -272,7 +304,7 @@ function resetForm() {
             <component :is="item.icon" :size="22" />
             <div>
               <p class="font-extrabold text-sm text-white">{{ translate(item.label) }}</p>
-              <p class="text-[11px] font-semibold mt-0.5" style="color: var(--mu);">{{ item.desc }}</p>
+              <p class="text-[11px] font-semibold mt-0.5" style="color: var(--mu);">{{ translate(item.desc) }}</p>
             </div>
           </button>
         </div>
@@ -281,21 +313,21 @@ function resetForm() {
         <form v-else-if="step === 2" class="grid gap-3.5 oc-animate-in" @submit.prevent="nextFromContent">
           <template v-if="postType === 'citation'">
             <label class="grid gap-1 text-xs font-bold" style="color: var(--mu);">
-              <span>Citation</span>
-              <textarea v-model="citationText" rows="3" class="oc-input resize-none" placeholder="Texte de la réplique…" required />
+              <span>{{ translate('post.quoteText') }}</span>
+              <textarea v-model="citationText" rows="3" class="oc-input resize-none" :placeholder="translate('post.quotePlaceholder')" required />
             </label>
             <div class="grid sm:grid-cols-2 gap-2.5">
               <label class="grid gap-1 text-xs font-bold" style="color: var(--mu);">
-                <span>Personnage / Auteur</span>
-                <input v-model="citationSpeaker" type="text" class="oc-input" placeholder="Ex: Levi Ackerman" required />
+                <span>{{ translate('post.quoteAuthor') }}</span>
+                <input v-model="citationSpeaker" type="text" class="oc-input" :placeholder="translate('post.quoteAuthorPlaceholder')" required />
               </label>
               <label class="grid gap-1 text-xs font-bold" style="color: var(--mu);">
-                <span>Œuvre</span>
-                <input v-model="citationSource" type="text" class="oc-input" placeholder="Ex: Attack on Titan" />
+                <span>{{ translate('post.work') }}</span>
+                <input v-model="citationSource" type="text" class="oc-input" :placeholder="translate('post.quoteSourcePlaceholder')" />
               </label>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <span class="text-xs font-bold" style="color: var(--mu);">Bannière :</span>
+              <span class="text-xs font-bold" style="color: var(--mu);">{{ translate('post.banner') }}</span>
               <button
                 v-for="theme in ['cobalt', 'crimson', 'emerald']"
                 :key="theme"
@@ -311,7 +343,7 @@ function resetForm() {
               v-if="citationText.trim()"
               :citation="{
                 text: citationText,
-                speaker: citationSpeaker || 'Auteur',
+                speaker: citationSpeaker || translate('post.author'),
                 source: citationSource,
                 bannerTheme: citationTheme,
               }"
@@ -320,8 +352,8 @@ function resetForm() {
 
           <template v-else-if="postType === 'quiz'">
             <label class="grid gap-1 text-xs font-bold" style="color: var(--mu);">
-              <span>Question</span>
-              <input v-model="quizQuestion" type="text" class="oc-input" placeholder="Ex: Quel est le titan d’Eren ?" required />
+              <span>{{ translate('post.question') }}</span>
+              <input v-model="quizQuestion" type="text" class="oc-input" :placeholder="translate('post.questionExample')" required />
             </label>
             <div class="grid sm:grid-cols-2 gap-2">
               <input
@@ -330,24 +362,24 @@ function resetForm() {
                 v-model="quizOptions[index]"
                 type="text"
                 class="oc-input text-sm"
-                :placeholder="`Réponse ${index + 1}`"
+                :placeholder="translate('post.answerNumber', { number: index + 1 })"
                 required
               />
             </div>
             <label class="grid gap-1 text-xs font-bold" style="color: var(--mu);">
-              <span>Bonne réponse</span>
+              <span>{{ translate('post.correctAnswer') }}</span>
               <select v-model="quizCorrectIndex" class="oc-input">
-                <option :value="0">Réponse 1</option>
-                <option :value="1">Réponse 2</option>
-                <option :value="2">Réponse 3</option>
-                <option :value="3">Réponse 4</option>
+                <option :value="0">{{ translate('post.answerNumber', { number: 1 }) }}</option>
+                <option :value="1">{{ translate('post.answerNumber', { number: 2 }) }}</option>
+                <option :value="2">{{ translate('post.answerNumber', { number: 3 }) }}</option>
+                <option :value="3">{{ translate('post.answerNumber', { number: 4 }) }}</option>
               </select>
             </label>
           </template>
 
           <template v-else>
             <label class="grid gap-1 text-xs font-bold" style="color: var(--mu);">
-              <span>Importer un fichier ({{ postType === 'video' ? 'max 20 Mo' : 'max 5 Mo' }})</span>
+              <span>{{ translate(postType === 'video' ? 'post.uploadVideo' : 'post.uploadImage') }}</span>
               <input
                 type="file"
                 class="oc-input text-xs"
@@ -356,17 +388,17 @@ function resetForm() {
               />
             </label>
             <label class="grid gap-1 text-xs font-bold" style="color: var(--mu);">
-              <span>Ou lien direct (optionnel)</span>
+              <span>{{ translate('post.directLink') }}</span>
               <input v-model="mediaUrl" type="url" class="oc-input" placeholder="https://..." />
             </label>
             <label class="grid gap-1 text-xs font-bold" style="color: var(--mu);">
-              <span>Légende (optionnelle)</span>
-              <input v-model="mediaCaption" type="text" class="oc-input" placeholder="Crédit ou contexte" />
+              <span>{{ translate('post.caption') }}</span>
+              <input v-model="mediaCaption" type="text" class="oc-input" :placeholder="translate('post.captionPlaceholder')" />
             </label>
           </template>
 
           <button type="submit" class="oc-btn oc-btn-cyan w-full mt-1">
-            <span>Continuer</span>
+            <span>{{ translate('common.continue') }}</span>
             <ArrowRight :size="16" />
           </button>
         </form>
@@ -374,12 +406,12 @@ function resetForm() {
         <!-- ÉTAPE 3 : Titre, langue, hashtags & publication -->
         <form v-else class="grid gap-3.5 oc-animate-in" @submit.prevent="handleSubmit">
           <label class="grid gap-1 text-xs font-bold" style="color: var(--mu);">
-            <span>Titre</span>
-            <input v-model="title" type="text" class="oc-input" placeholder="Titre de la publication" required autofocus />
+            <span>{{ translate('post.title') }}</span>
+            <input v-model="title" type="text" class="oc-input" :placeholder="translate('post.titlePlaceholder')" required autofocus />
           </label>
 
           <label class="grid gap-1 text-xs font-bold" style="color: var(--mu);">
-            <span>Langue du contenu</span>
+            <span>{{ translate('post.contentLanguage') }}</span>
             <select v-model="language" class="oc-input">
               <option v-for="code in ['fr', 'en', 'es', 'ja']" :key="code" :value="code">
                 {{ getLanguageLabel(code) }}
@@ -388,13 +420,25 @@ function resetForm() {
           </label>
 
           <label class="grid gap-1 text-xs font-bold" style="color: var(--mu);">
-            <span>Hashtags</span>
-            <input v-model="hashtagsText" type="text" class="oc-input" placeholder="#naruto #fanart #quiz" />
+            <span>{{ translate('post.hashtags') }}</span>
+            <input v-model="hashtagsText" type="text" class="oc-input" :placeholder="translate('post.hashtagsPlaceholder')" />
           </label>
+          <div v-if="Object.keys(hashtagUsage).length" class="flex flex-wrap gap-1.5">
+            <span
+              v-for="(count, tag) in hashtagUsage"
+              :key="tag"
+              class="rounded-full px-2.5 py-1 text-[10px] font-bold"
+              style="background: var(--s2); color: var(--cyan);"
+            >
+              #{{ tag }} ·
+              {{ count === null ? translate('explore.hashtagCountFailed') : `${count} ${translate('explore.postsUsingHashtag')}` }}
+            </span>
+          </div>
+          <p class="text-[11px]" style="color: var(--mu);">{{ translate('post.hashtagsHelper') }}</p>
 
           <label class="grid gap-1 text-xs font-bold" style="color: var(--mu);">
-            <span>Note (optionnelle)</span>
-            <textarea v-model="description" rows="2" class="oc-input resize-none" placeholder="Ajoute un court mot…" />
+            <span>{{ translate('post.note') }}</span>
+            <textarea v-model="description" rows="2" class="oc-input resize-none" :placeholder="translate('post.notePlaceholder')" />
           </label>
 
           <button type="submit" class="oc-btn oc-btn-cyan w-full mt-1" :disabled="uploading">

@@ -82,7 +82,7 @@ function toggleLang(code) {
     return
   }
   if (selectedContentLangs.value.length >= MAX_CONTENT_LANGUAGES) {
-    toast.warning('3 langues de contenu maximum.')
+    toast.warning(translate('auth.maxContentLanguages'))
     return
   }
   selectedContentLangs.value.push(code)
@@ -93,7 +93,7 @@ async function handleAvatarUpload(event) {
   if (!file) return
   const check = validateMediaFile(file, 'image')
   if (!check.ok) {
-    toast.error('Image refusée (JPG, PNG, WebP ou GIF · max 5 Mo).')
+    toast.error(translate('auth.avatarRejected'))
     event.target.value = ''
     return
   }
@@ -101,10 +101,12 @@ async function handleAvatarUpload(event) {
   try {
     const result = await uploadMediaToCloudinary(file, 'image', { maxWidth: 512, maxHeight: 512, quality: 0.84 })
     avatarUrl.value = result.url
-    toast.success('Photo prête et optimisée.')
+    toast.success(translate('auth.photoReady'))
   } catch (error) {
     console.error('[OtakuClash] Erreur upload avatar :', error)
-    toast.error(translate('err.502Desc'))
+    toast.error(error?.message === 'cloudinary_not_configured'
+      ? translate('media.hostingUnavailable')
+      : translate('err.502Desc'))
   } finally {
     busy.value = false
   }
@@ -115,7 +117,7 @@ async function handleGoogle() {
   try {
     await auth.signInGoogle()
     if (auth.modalMode !== 'onboarding') {
-      toast.success('Connexion réussie.')
+      toast.success(translate('auth.signInSuccess'))
       tour.start(false)
     }
   } catch (error) {
@@ -127,7 +129,7 @@ async function handleGoogle() {
 
 function nextFromEmail() {
   if (!isValidEmail(email.value)) {
-    toast.warning('Adresse email invalide.')
+    toast.warning(translate('auth.invalidEmail'))
     return
   }
   authStep.value = 3
@@ -144,10 +146,10 @@ async function handleEmailSubmit() {
     if (auth.modalMode === 'signup') {
       await auth.signUpEmail(email.value, password.value)
       onboardingStep.value = 1
-      toast.success('Compte créé. Passons à la personnalisation.')
+      toast.success(translate('auth.accountCreated'))
     } else {
       await auth.signInEmail(email.value, password.value)
-      toast.success('Connexion réussie.')
+      toast.success(translate('auth.signInSuccess'))
       tour.start(false)
     }
   } catch (error) {
@@ -160,7 +162,7 @@ async function handleEmailSubmit() {
 function nextOnboardingStep() {
   if (onboardingStep.value === 1) {
     if (!isValidPseudo(pseudo.value)) {
-      toast.warning('Pseudo invalide (3 à 24 caractères : lettres, chiffres, _, ., -).')
+      toast.warning(translate('auth.invalidUsername'))
       return
     }
   }
@@ -181,13 +183,13 @@ async function handleOnboardingFinish() {
       uiLocale: selectedUiLang.value,
       contentLanguages: selectedContentLangs.value,
     })
-    toast.success('Profil prêt ! Découvre maintenant OtakuClash.')
+    toast.success(translate('auth.profileReady'))
     // Lancement automatique du Product Tour après inscription complète
     setTimeout(() => {
       tour.start(true)
     }, 300)
   } catch (error) {
-    toast.error(error?.message || 'Impossible de finaliser le profil.')
+    toast.error(error?.message || translate('auth.profileFailed'))
   } finally {
     busy.value = false
   }
@@ -223,7 +225,7 @@ async function handleOnboardingFinish() {
                 <span v-else>{{ translate('auth.titleLogin') }}</span>
               </h2>
               <p class="text-[11px] font-bold" style="color: var(--cyan);">
-                Étape {{ currentStepNumber }} / {{ totalSteps }}
+                        {{ translate('auth.step', { current: currentStepNumber, total: totalSteps }) }}
               </p>
             </div>
           </div>
@@ -266,7 +268,7 @@ async function handleOnboardingFinish() {
 
             <div class="flex items-center gap-3 text-xs font-bold uppercase" style="color: var(--mu);">
               <span class="h-px flex-1" style="background: var(--bd);"></span>
-              <span>ou</span>
+              <span>{{ translate('common.or') }}</span>
               <span class="h-px flex-1" style="background: var(--bd);"></span>
             </div>
 
@@ -276,12 +278,12 @@ async function handleOnboardingFinish() {
               @click="authStep = 2"
             >
               <Mail :size="17" />
-              <span>Continuer avec un email</span>
+              <span>{{ translate('auth.continueWithEmail') }}</span>
             </button>
 
             <p class="text-center text-xs font-semibold pt-2" style="color: var(--mu);">
               <template v-if="auth.modalMode === 'login'">
-                Pas encore de compte ?
+                {{ translate('auth.noAccount') }}
                 <button
                   type="button"
                   class="font-extrabold underline cursor-pointer ml-1"
@@ -292,7 +294,7 @@ async function handleOnboardingFinish() {
                 </button>
               </template>
               <template v-else>
-                Déjà inscrit ?
+                {{ translate('auth.alreadyRegistered') }}
                 <button
                   type="button"
                   class="font-extrabold underline cursor-pointer ml-1"
@@ -316,7 +318,7 @@ async function handleOnboardingFinish() {
                 v-model="email"
                 type="email"
                 class="oc-input"
-                placeholder="ex: otaku@email.com"
+                :placeholder="translate('auth.emailPlaceholder')"
                 required
                 autofocus
                 autocomplete="email"
@@ -324,7 +326,7 @@ async function handleOnboardingFinish() {
             </label>
 
             <button type="submit" class="oc-btn oc-btn-cyan w-full">
-              <span>Continuer</span>
+              <span>{{ translate('common.continue') }}</span>
               <ArrowRight :size="16" />
             </button>
           </form>
@@ -332,7 +334,7 @@ async function handleOnboardingFinish() {
           <!-- Étape 3 : Mot de passe uniquement -->
           <form v-else class="grid gap-4 oc-animate-in" @submit.prevent="handleEmailSubmit">
             <p class="text-xs font-semibold px-3 py-2 rounded-xl" style="background: var(--s2); color: var(--mu);">
-              Compte : <span class="text-white font-bold">{{ email }}</span>
+              {{ translate('auth.accountLabel') }} <span class="text-white font-bold">{{ email }}</span>
             </p>
 
             <label class="grid gap-2 text-sm font-bold text-white">
@@ -344,7 +346,7 @@ async function handleOnboardingFinish() {
                 v-model="password"
                 type="password"
                 class="oc-input"
-                placeholder="Minimum 6 caractères"
+                :placeholder="translate('auth.passwordHint')"
                 required
                 autofocus
                 autocomplete="current-password"
@@ -364,22 +366,22 @@ async function handleOnboardingFinish() {
             <label class="grid gap-2 text-sm font-bold text-white">
               <span class="flex items-center gap-2">
                 <User :size="16" style="color: var(--cyan);" />
-                Choisis ton pseudo
+                {{ translate('auth.chooseUsername') }}
               </span>
               <input
                 v-model="pseudo"
                 type="text"
                 class="oc-input"
-                placeholder="Ex: Sora_Otaku"
+                :placeholder="translate('auth.usernameExample')"
                 required
                 autofocus
               />
             </label>
             <p class="text-xs" style="color: var(--mu);">
-              3 à 24 caractères (lettres, chiffres, _, . ou -).
+              {{ translate('auth.usernameHint') }}
             </p>
             <button type="submit" class="oc-btn oc-btn-cyan w-full">
-              <span>Continuer</span>
+              <span>{{ translate('common.continue') }}</span>
               <ArrowRight :size="16" />
             </button>
           </form>
@@ -389,7 +391,7 @@ async function handleOnboardingFinish() {
             <div class="flex flex-col items-center gap-3 py-2">
               <AvatarBadge :name="pseudo || 'Otaku'" :src="avatarUrl" :size="84" />
               <p class="text-xs font-semibold text-center" style="color: var(--mu);">
-                Importe directement une photo (compressée automatiquement avant envoi) ou garde tes initiales.
+                {{ translate('auth.avatarIntro') }}
               </p>
 
               <label class="oc-btn oc-btn-ghost text-xs cursor-pointer">
@@ -406,7 +408,7 @@ async function handleOnboardingFinish() {
             </div>
 
             <button type="submit" class="oc-btn oc-btn-cyan w-full" :disabled="busy">
-              <span>Continuer</span>
+              <span>{{ translate('common.continue') }}</span>
               <ArrowRight :size="16" />
             </button>
           </form>
@@ -437,7 +439,7 @@ async function handleOnboardingFinish() {
             </div>
 
             <button type="button" class="oc-btn oc-btn-cyan w-full" @click="nextOnboardingStep">
-              <span>Continuer</span>
+              <span>{{ translate('common.continue') }}</span>
               <ArrowRight :size="16" />
             </button>
           </div>
@@ -450,7 +452,7 @@ async function handleOnboardingFinish() {
                 {{ translate('auth.contentLangs') }}
               </span>
               <p class="text-xs" style="color: var(--mu);">
-                Tu peux ne rien sélectionner pour tout voir, ou choisir jusqu’à 3 langues.
+                {{ translate('auth.contentLangsHint') }}
               </p>
               <div class="flex flex-wrap gap-2 pt-1">
                 <button

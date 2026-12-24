@@ -27,6 +27,63 @@
   color-scheme: dark;
 }
 
+/* Palettes de l'identité OtakuClash, dérivées des couleurs du splash screen */
+:root[data-theme="violet"] {
+  --blue: #5935C9;
+  --blueD: #38208A;
+  --cyan: #B58CFF;
+  --cyanD: #7650C7;
+  --accent: #B58CFF;
+  --bg: #100B20;
+  --bg-outer: #090613;
+  --s1: #1A1230;
+  --s2: #281B46;
+  --s3: #38265E;
+  --bd: #503B79;
+}
+
+:root[data-theme="sakura"] {
+  --blue: #D83D68;
+  --blueD: #9A2447;
+  --cyan: #FF83A4;
+  --cyanD: #C84970;
+  --accent: #FF83A4;
+  --bg: #1D0B15;
+  --bg-outer: #10060C;
+  --s1: #2B1220;
+  --s2: #40192E;
+  --s3: #59233D;
+  --bd: #71304E;
+}
+
+:root[data-theme="sunset"] {
+  --blue: #E74A52;
+  --blueD: #A92A35;
+  --cyan: #FFD443;
+  --cyanD: #B88D21;
+  --accent: #FFD443;
+  --bg: #1B1014;
+  --bg-outer: #0D080B;
+  --s1: #29171A;
+  --s2: #3B2020;
+  --s3: #523027;
+  --bd: #704530;
+}
+
+:root[data-theme="ocean"] {
+  --blue: #1766E8;
+  --blueD: #1045A0;
+  --cyan: #00B7C9;
+  --cyanD: #007D91;
+  --accent: #00B7C9;
+  --bg: #06121F;
+  --bg-outer: #030A12;
+  --s1: #0B1C2C;
+  --s2: #10283B;
+  --s3: #18384E;
+  --bd: #24516A;
+}
+
 /* Mode spécial Yandere (activable volontairement sur le profil) */
 [data-profile-mode="yandere"] {
   --accent: #FF3B5C;

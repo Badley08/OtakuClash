@@ -2,6 +2,8 @@ import {
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  reload,
+  sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -40,4 +42,18 @@ export async function logoutUser() {
 // Abonnement aux changements d'état d'authentification
 export function subscribeAuthState(callback) {
   return onAuthStateChanged(firebaseAuth, callback)
+}
+
+// Envoie l'e-mail de vérification officiel Firebase au compte connecté
+export async function sendVerificationEmail() {
+  if (!firebaseAuth.currentUser) return false
+  await sendEmailVerification(firebaseAuth.currentUser)
+  return true
+}
+
+// Rafraîchit le statut emailVerified de l'utilisateur courant
+export async function reloadCurrentUser() {
+  if (!firebaseAuth.currentUser) return null
+  await reload(firebaseAuth.currentUser)
+  return firebaseAuth.currentUser
 }

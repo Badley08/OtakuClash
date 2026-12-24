@@ -1,12 +1,13 @@
 <script setup>
 import ErrorLayout from '@/components/common/ErrorLayout.vue'
+import { translate } from '@/i18n/index.js'
 </script>
 
 <template>
   <ErrorLayout
     code="404"
-    title="Page introuvable"
-    description="Cette page n’existe pas ou a été déplacée. Retourne vers le fil d’actualité pour continuer ta navigation."
+    :title="translate('err.pageNotFoundTitle')"
+    :description="translate('err.pageNotFoundDesc')"
     accent="var(--cyan)"
   />
 </template>

@@ -1,10 +1,10 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-// Store global d'erreurs HTTP/Firebase (403, 404, 429, 502)
+// Store global d'erreurs HTTP/Firebase (403, 404, 429, 500, 502, 503)
 // Les détails techniques restent uniquement dans la console navigateur.
 export const useErrorStore = defineStore('error', () => {
-  const errorState = ref(null) // null | '403' | '404' | '429' | '502'
+  const errorState = ref(null) // null | '403' | '404' | '429' | '500' | '502' | '503'
   const lastRetry = ref(null)
 
   function setError(code, retryCallback = null) {

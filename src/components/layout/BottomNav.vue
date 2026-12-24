@@ -23,7 +23,7 @@ function handleCreateClick() {
 </script>
 
 <template>
-  <nav class="oc-bottom-nav" aria-label="Navigation principale">
+  <nav class="oc-bottom-nav" :aria-label="translate('nav.ariaLabel')">
     <button
       type="button"
       data-tour="nav-feed"

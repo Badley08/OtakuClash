@@ -6,8 +6,10 @@ import {
   saveLibraryEntry,
 } from '@/services/firebase/firestore.js'
 import { firebaseAuth } from '@/services/firebase/config.js'
+import { updateLibraryProgress as updateLibraryProgressRequest } from '@/services/firebase/library.js'
+import { fetchAniListMediaById } from '@/services/anilist/client.js'
 import { useXpStore } from './xp.js'
-import { canEarnLibraryXp, recordLibraryXpAction } from '@/utils/libraryXpQuota.js'
+import { translate } from '@/i18n/index.js'
 
 // Statuts officiels de la bibliothèque personnelle (Docs/OtakuClash.md section 10.2)
 export const LIBRARY_STATUSES = [
@@ -20,9 +22,11 @@ export const LIBRARY_STATUSES = [
 ]
 
 export function getStatusLabel(statusId, type = 'ANIME') {
-  const entry = LIBRARY_STATUSES.find((item) => item.id === statusId)
-  if (!entry) return statusId
-  return type === 'MANGA' ? entry.labelManga : entry.labelAnime
+  const key = statusId === 'planned'
+    ? type === 'MANGA' ? 'library.status.plannedManga' : 'library.status.plannedAnime'
+    : `library.status.${statusId}`
+  const label = translate(key)
+  return label === key ? statusId : label
 }
 
 // Store de la bibliothèque personnelle AniList + récompenses XP (ajout & chapitres/épisodes)
@@ -75,25 +79,33 @@ export const useLibraryStore = defineStore('library', () => {
 
   async function addOrUpdateMedia(media, status = 'planned') {
     const uid = firebaseAuth.currentUser?.uid
+    if (uid && !loaded.value) await loadLibrary(uid)
     const mediaId = String(media.id || media.mediaId)
     const isNew = !hasMedia(mediaId)
+    const verifiedMedia = isNew ? await fetchAniListMediaById(mediaId) : null
+    if (verifiedMedia && !verifiedMedia.type) throw new Error('invalid_anilist_media_type')
+    const existingIndex = items.value.findIndex((i) => String(i.mediaId) === mediaId)
+    const previousEntry = existingIndex >= 0 ? { ...items.value[existingIndex] } : null
+    const existingEntry = existingIndex >= 0 ? items.value[existingIndex] : null
 
     const entry = {
       id: mediaId,
       mediaId,
-      type: media.type || 'ANIME',
+      type: verifiedMedia?.type || media.type || 'ANIME',
+      maxProgress: existingEntry
+        ? Number(existingEntry.maxProgress) || 0
+        : verifiedMedia.maxProgress,
       title: media.title?.english || media.title?.romaji || media.title || 'Œuvre',
       coverUrl: media.coverImage?.medium || media.coverImage?.large || media.coverUrl || '',
       seasonYear: media.seasonYear || null,
       genres: Array.isArray(media.genres) ? media.genres.slice(0, 4) : [],
       siteUrl: media.siteUrl || '',
       status,
-      progress: Number(media.progress) || 0,
+      progress: existingEntry ? Number(existingEntry.progress) || 0 : Number(media.progress) || 0,
       favorite: Boolean(media.favorite),
       updatedAt: Date.now(),
     }
 
-    const existingIndex = items.value.findIndex((i) => String(i.mediaId) === mediaId)
     if (existingIndex >= 0) {
       items.value[existingIndex] = { ...items.value[existingIndex], ...entry }
     } else {
@@ -102,16 +114,26 @@ export const useLibraryStore = defineStore('library', () => {
 
     if (uid) {
       try {
-        await saveLibraryEntry(uid, mediaId, entry)
+        const persistedEntry = { ...entry }
+        if (existingEntry) {
+          delete persistedEntry.progress
+          delete persistedEntry.maxProgress
+        }
+        await saveLibraryEntry(uid, mediaId, persistedEntry)
       } catch (error) {
         console.error('[OtakuClash] Erreur sauvegarde bibliothèque :', error)
+        if (previousEntry) items.value[existingIndex] = previousEntry
+        else items.value = items.value.filter((item) => String(item.mediaId) !== mediaId)
+        throw error
       }
     }
 
-    // Récompense +5 XP lors de l'ajout d'une nouvelle œuvre (limite 10/jour)
-    if (isNew && canEarnLibraryXp(uid, 'add')) {
-      recordLibraryXpAction(uid, 'add')
-      useXpStore().awardXp(5, entry.type === 'MANGA' ? 'Ajout lecture' : 'Ajout anime')
+    if (isNew && uid) {
+      await useXpStore().awardXp(
+        'library_add',
+        { resourceId: mediaId },
+        entry.type === 'MANGA' ? translate('xp.libraryAddManga') : translate('xp.libraryAddAnime')
+      )
     }
     return entry
   }
@@ -133,32 +155,26 @@ export const useLibraryStore = defineStore('library', () => {
 
   async function setProgress(mediaId, nextValue) {
     const target = items.value.find((i) => String(i.mediaId) === String(mediaId))
-    if (!target) return
-    const prev = Number(target.progress) || 0
-    const next = Math.max(0, Number(nextValue) || 0)
-    target.progress = next
-    target.updatedAt = Date.now()
-
+    if (!target) return false
     const uid = firebaseAuth.currentUser?.uid
-    if (uid) {
-      try {
-        await saveLibraryEntry(uid, mediaId, { progress: next })
-      } catch (error) {
-        console.error('[OtakuClash] Erreur progression bibliothèque :', error)
-      }
+    if (!uid) throw new Error('authentication_required')
+    const next = Math.max(0, Math.floor(Number(nextValue) || 0))
+    const knownMaximum = Number(target.maxProgress)
+    if (Number.isInteger(knownMaximum) && knownMaximum > 0 && next > knownMaximum) {
+      throw new Error('progress_exceeds_total')
     }
 
-    // Récompense +5 XP à chaque nouveau jalon de chapitre/épisode (sans récompenser les retraits)
-    if (next > prev && canEarnLibraryXp(uid, 'progress')) {
-      recordLibraryXpAction(uid, 'progress')
-      useXpStore().awardXp(5, target.type === 'MANGA' ? 'Chapitre lu' : 'Épisode vu')
+    try {
+      const result = await updateLibraryProgressRequest(mediaId, next)
+      target.progress = result.progress
+      target.maxProgress = result.maxProgress
+      target.updatedAt = Date.now()
+      useXpStore().setServerXp(result.totalXp)
+      return result
+    } catch (error) {
+      console.error('[OtakuClash] Erreur progression AniList :', error)
+      throw error
     }
-  }
-
-  async function incrementProgress(mediaId, delta = 1) {
-    const target = items.value.find((i) => String(i.mediaId) === String(mediaId))
-    if (!target) return
-    await setProgress(mediaId, (Number(target.progress) || 0) + delta)
   }
 
   async function toggleFavorite(mediaId) {
@@ -200,7 +216,6 @@ export const useLibraryStore = defineStore('library', () => {
     addOrUpdateMedia,
     updateStatus,
     setProgress,
-    incrementProgress,
     toggleFavorite,
     removeEntry,
   }

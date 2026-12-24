@@ -2,7 +2,8 @@
 import { computed } from 'vue'
 import { Reply, Pin, Undo2, Trash2 } from 'lucide-vue-next'
 import AvatarBadge from '@/components/common/AvatarBadge.vue'
-import FounderBadge from '@/components/common/FounderBadge.vue'
+import CommunityRoleBadges from '@/components/common/CommunityRoleBadges.vue'
+import AnimeMentionPreview from '@/components/chat/AnimeMentionPreview.vue'
 import { useMessageGestures } from '@/composables/useMessageGestures.js'
 import { formatRelativeTime } from '@/utils/formatters.js'
 import { translate } from '@/i18n/index.js'
@@ -39,6 +40,21 @@ const reactionEntries = computed(() => {
       return { emoji, count: Number(val) || 0, mine: false }
     })
     .filter((entry) => entry.count > 0)
+})
+
+const textSegments = computed(() => {
+  const text = props.message?.text || ''
+  const segments = []
+  const tokenPattern = /(@[^\s@#]+|#[\p{L}\p{N}_-]+)/gu
+  let position = 0
+  for (const match of text.matchAll(tokenPattern)) {
+    const index = match.index
+    if (index > position) segments.push({ text: text.slice(position, index), tagged: false })
+    segments.push({ text: match[0], tagged: true })
+    position = index + match[0].length
+  }
+  if (position < text.length) segments.push({ text: text.slice(position), tagged: false })
+  return segments
 })
 </script>
 
@@ -98,7 +114,7 @@ const reactionEntries = computed(() => {
         >
           {{ message.author }}
         </button>
-        <FounderBadge v-if="message.isFounder" compact />
+        <CommunityRoleBadges :role="message.role" :is-founder="message.isFounder" compact />
       </div>
 
       <!-- Bloc de réponse citée -->
@@ -116,7 +132,7 @@ const reactionEntries = computed(() => {
         <img
           v-if="message.mediaType === 'image'"
           :src="message.mediaUrl"
-          alt="Image partagée"
+          :alt="translate('chats.sharedImage')"
           class="rounded-xl max-h-64 w-auto object-cover border"
           style="border-color: rgba(255,255,255,0.12);"
           loading="lazy"
@@ -138,9 +154,15 @@ const reactionEntries = computed(() => {
       </template>
 
       <!-- Texte -->
-      <p class="text-sm leading-snug break-words">
-        {{ message.retracted ? translate('chats.retractedText') : message.text }}
+      <p v-if="message.retracted" class="text-sm leading-snug break-words">
+        {{ translate('chats.retractedText') }}
       </p>
+      <p v-else class="text-sm leading-snug break-words whitespace-pre-wrap">
+        <span v-for="(segment, index) in textSegments" :key="index" :style="segment.tagged ? 'color: var(--cyan); font-weight: 800;' : ''">
+          {{ segment.text }}
+        </span>
+      </p>
+      <AnimeMentionPreview v-if="!message.retracted && message.text?.includes('#')" :text="message.text" />
 
       <!-- Pastilles de réactions (cliquer à nouveau retire la réaction) -->
       <div v-if="reactionEntries.length" class="flex flex-wrap gap-1 pt-0.5">
@@ -154,7 +176,7 @@ const reactionEntries = computed(() => {
               ? 'background: rgba(0, 229, 255, 0.2); border-color: var(--cyan); color: #fff;'
               : 'background: rgba(4, 18, 46, 0.72); border-color: var(--bd); color: #fff;'
           "
-          :title="entry.mine ? 'Retirer ma réaction' : 'Réagir'"
+          :title="entry.mine ? translate('chats.removeReaction') : translate('chats.react')"
           @click="emit('react', message, entry.emoji)"
         >
           <span>{{ entry.emoji }}</span>
@@ -166,10 +188,10 @@ const reactionEntries = computed(() => {
       <div class="flex items-center justify-between gap-3 text-[10px] opacity-75 pt-0.5">
         <span>{{ formatRelativeTime(message.createdAt, locale) }}</span>
         <div v-if="!message.retracted" class="flex items-center gap-1.5">
-          <button type="button" class="hover:opacity-100 cursor-pointer" title="Répondre" @click="emit('reply', message)">
+          <button type="button" class="hover:opacity-100 cursor-pointer" :title="translate('chats.reply')" @click="emit('reply', message)">
             <Reply :size="12" />
           </button>
-          <button v-if="canPin" type="button" class="hover:opacity-100 cursor-pointer" title="Épingler" @click="emit('pin', message)">
+          <button v-if="canPin" type="button" class="hover:opacity-100 cursor-pointer" :title="translate('chats.pin')" @click="emit('pin', message)">
             <Pin :size="12" />
           </button>
           <button

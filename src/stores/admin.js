@@ -7,24 +7,30 @@ import {
   setUserRole,
   updateReportStatus,
 } from '@/services/firebase/admin.js'
+import {
+  banCommunityUser as banCommunityUserRequest,
+  fetchCommunityBans,
+  unbanCommunityUser as unbanCommunityUserRequest,
+} from '@/services/firebase/moderation.js'
 import { firebaseAuth } from '@/services/firebase/config.js'
 
 // Store de modération et d'administration (signalements, mod_stats, rôles)
 export const useAdminStore = defineStore('admin', () => {
   const reports = ref([])
   const modStats = ref([])
+  const communityBans = ref([])
   const loaded = ref(false)
 
   async function loadDashboard() {
     try {
-      const [remoteReports, remoteStats] = await Promise.all([
+      const [remoteReports, remoteStats, remoteBans] = await Promise.all([
         fetchReports(50),
         fetchModStats(),
+        fetchCommunityBans(),
       ])
       reports.value = remoteReports
       modStats.value = remoteStats
-    } catch (error) {
-      console.error('[OtakuClash] Erreur chargement admin :', error)
+      communityBans.value = remoteBans
     } finally {
       loaded.value = true
     }
@@ -59,13 +65,30 @@ export const useAdminStore = defineStore('admin', () => {
     }
   }
 
+  async function banCommunityUser(uid, reason = '') {
+    const result = await banCommunityUserRequest(uid, reason)
+    communityBans.value = [
+      { uid, ...result, bannedAt: Date.now() },
+      ...communityBans.value.filter((ban) => ban.uid !== uid),
+    ]
+    return result
+  }
+
+  async function unbanCommunityUser(uid) {
+    await unbanCommunityUserRequest(uid)
+    communityBans.value = communityBans.value.filter((ban) => ban.uid !== uid)
+  }
+
   return {
     reports,
     modStats,
+    communityBans,
     loaded,
     loadDashboard,
     resolveReport,
     deleteReport,
     changeRole,
+    banCommunityUser,
+    unbanCommunityUser,
   }
 })

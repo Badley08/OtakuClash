@@ -1,3 +1,4 @@
+import { ref } from 'vue'
 import { setupI18n } from '@lingui/core'
 import { messages as frMessages } from '@/locales/fr/messages.js'
 import { messages as enMessages } from '@/locales/en/messages.js'
@@ -10,9 +11,9 @@ const CATALOGS = {
 }
 
 export const SUPPORTED_UI_LOCALES = [
-  { code: 'fr', label: 'Français' },
-  { code: 'en', label: 'English' },
-  { code: 'es', label: 'Español' },
+  { code: 'fr', label: '🇫🇷 Français' },
+  { code: 'en', label: '🇬🇧 English' },
+  { code: 'es', label: '🇪🇸 Español' },
 ]
 
 // Détecte automatiquement la langue préférée du navigateur lors de la première visite
@@ -33,18 +34,24 @@ export const i18n = setupI18n({
   locale: detectBrowserLocale(),
   messages: CATALOGS,
 })
+const activeUiLocale = ref(i18n.locale)
 
 // Active dynamiquement la langue de l'interface dans Lingui et sur le document HTML
 export function setActiveUiLocale(locale) {
   const safeLocale = CATALOGS[locale] ? locale : detectBrowserLocale()
   i18n.activate(safeLocale)
+  activeUiLocale.value = safeLocale
   if (typeof document !== 'undefined') {
     document.documentElement.lang = safeLocale
+    document.title = i18n._('site.title')
+    const description = document.querySelector('meta[name="description"]')
+    if (description) description.setAttribute('content', i18n._('site.description'))
   }
   return safeLocale
 }
 
 // Helper simple pour récupérer une traduction réactive
-export function translate(key) {
-  return i18n._(key)
+export function translate(key, values) {
+  const locale = activeUiLocale.value
+  return CATALOGS[locale] ? i18n._(key, values) : key
 }

@@ -2,6 +2,7 @@
 import { onBeforeUnmount, ref } from 'vue'
 import { Mic, Square } from 'lucide-vue-next'
 import { useToastStore } from '@/stores/toast.js'
+import { translate } from '@/i18n/index.js'
 
 // Bouton d'enregistrement de message vocal via MediaRecorder (sans dépendance externe)
 const emit = defineEmits(['recorded'])
@@ -33,7 +34,7 @@ async function toggleRecording() {
     return
   }
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-    toast.warning('L’enregistrement vocal n’est pas disponible sur ce navigateur.')
+    toast.warning(translate('chats.voiceUnavailable'))
     return
   }
 
@@ -70,7 +71,7 @@ async function toggleRecording() {
   } catch (error) {
     console.error('[OtakuClash] Erreur micro :', error)
     cleanup()
-    toast.warning('Accès au microphone refusé.')
+    toast.warning(translate('chats.microphoneDenied'))
   }
 }
 
@@ -88,7 +89,7 @@ onBeforeUnmount(() => {
         ? 'background: var(--red); border-color: var(--red); color: #fff;'
         : 'background: var(--s2); border-color: var(--bd); color: var(--cyan);'
     "
-    :title="recording ? 'Arrêter et envoyer le vocal' : 'Envoyer un message vocal'"
+    :title="recording ? translate('chats.stopVoice') : translate('chats.sendVoice')"
     @click="toggleRecording"
   >
     <Square v-if="recording" :size="15" />

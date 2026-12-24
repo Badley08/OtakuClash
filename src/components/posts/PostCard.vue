@@ -1,12 +1,13 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Heart, MessageCircle, Share2, Send, Globe, Bookmark, Flag, CornerDownRight } from 'lucide-vue-next'
+import { Heart, MessageCircle, Share2, Send, Globe, Bookmark, Flag, CornerDownRight, Trash2 } from 'lucide-vue-next'
 import AvatarBadge from '@/components/common/AvatarBadge.vue'
 import FounderBadge from '@/components/common/FounderBadge.vue'
 import QuizCard from '@/components/posts/QuizCard.vue'
 import CitationBanner from '@/components/posts/CitationBanner.vue'
 import MediaPost from '@/components/posts/MediaPost.vue'
+import SharePostDialog from '@/components/posts/SharePostDialog.vue'
 import { usePostsStore } from '@/stores/posts.js'
 import { useAuthStore } from '@/stores/auth.js'
 import { useXpStore } from '@/stores/xp.js'
@@ -20,9 +21,10 @@ import { translate } from '@/i18n/index.js'
 // Carte publication façon Instagram : profil cliquable, double-clic like, favoris, commentaires likables + réponses et signalement
 const props = defineProps({
   post: { type: Object, required: true },
+  reelMode: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['hashtag'])
+const emit = defineEmits(['hashtag', 'video-open'])
 
 const router = useRouter()
 const postsStore = usePostsStore()
@@ -33,10 +35,13 @@ const settings = useSettingsStore()
 const { requireAuth } = useAuthGuard()
 
 const commentsOpen = ref(false)
+const shareDialogOpen = ref(false)
 const commentDraft = ref('')
 const replyTargetId = ref(null)
 const replyDraft = ref('')
 const heartBurst = ref(false)
+const deleting = ref(false)
+const isOwnPost = computed(() => Boolean(auth.user?.uid && props.post.authorUid === auth.user.uid))
 
 const showFounderBadge = () =>
   Boolean(props.post.author?.isFounder || isFounderEmail(props.post.author?.email))
@@ -47,28 +52,43 @@ function openAuthorProfile() {
 }
 
 function handleLike() {
-  requireAuth(() => {
-    const liked = postsStore.toggleLike(props.post.id)
-    if (liked) {
-      xpStore.awardXp(2, 'Like')
+  requireAuth(async () => {
+    const wasLiked = props.post.likedByMe
+    try {
+      const liked = await postsStore.toggleLike(props.post.id)
+      if (liked && !wasLiked) {
+        await xpStore.awardXp('like', { resourceId: props.post.id }, translate('post.like'))
+      }
+    } catch (error) {
+      console.error('[OtakuClash] Erreur like :', error)
+      toast.error(translate('err.502Desc'))
     }
   })
 }
 
 function handleDoubleTapLike() {
-  requireAuth(() => {
-    postsStore.toggleLike(props.post.id, true)
-    heartBurst.value = true
-    setTimeout(() => {
-      heartBurst.value = false
-    }, 650)
+  requireAuth(async () => {
+    const wasLiked = props.post.likedByMe
+    try {
+      const liked = await postsStore.toggleLike(props.post.id, true)
+      if (liked && !wasLiked) {
+        await xpStore.awardXp('like', { resourceId: props.post.id }, translate('post.like'))
+      }
+      heartBurst.value = true
+      setTimeout(() => {
+        heartBurst.value = false
+      }, 650)
+    } catch (error) {
+      console.error('[OtakuClash] Erreur like :', error)
+      toast.error(translate('err.502Desc'))
+    }
   })
 }
 
 function handleSave() {
   requireAuth(() => {
     const saved = postsStore.toggleSave(props.post.id)
-    toast.info(saved ? translate('ig.saved') : 'Retiré des favoris.')
+    toast.info(saved ? translate('ig.saved') : translate('post.unsaved'))
   })
 }
 
@@ -78,13 +98,39 @@ function handleReport() {
   })
 }
 
+async function handleDelete() {
+  if (!isOwnPost.value || deleting.value) return
+  if (!window.confirm(translate('post.deleteConfirm'))) return
+  deleting.value = true
+  try {
+    const deleted = await postsStore.deletePost(props.post.id)
+    if (deleted) toast.success(translate('post.deleted'))
+    else toast.error(translate('post.deleteFailed'))
+  } catch (error) {
+    console.error('[OtakuClash] Erreur suppression publication :', error)
+    toast.error(translate('post.deleteFailed'))
+  } finally {
+    deleting.value = false
+  }
+}
+
 function handleCommentSubmit() {
   if (!commentDraft.value.trim()) return
-  requireAuth(() => {
-    postsStore.addComment(props.post.id, auth.displayName, commentDraft.value)
-    commentDraft.value = ''
-    commentsOpen.value = true
-    xpStore.awardXp(3, 'Commentaire')
+  requireAuth(async () => {
+    try {
+      const commentId = await postsStore.addComment(props.post.id, auth.displayName, commentDraft.value)
+      if (!commentId) return
+      commentDraft.value = ''
+      commentsOpen.value = true
+      await xpStore.awardXp(
+        'comment',
+        { postId: props.post.id, resourceId: commentId },
+        translate('xp.comment')
+      )
+    } catch (error) {
+      console.error('[OtakuClash] Erreur commentaire :', error)
+      toast.error(translate('err.502Desc'))
+    }
   })
 }
 
@@ -109,15 +155,7 @@ function submitReply(commentId) {
 }
 
 async function handleShare() {
-  const shareUrl = `${window.location.origin}/?post=${props.post.id}`
-  try {
-    if (navigator.clipboard) {
-      await navigator.clipboard.writeText(shareUrl)
-    }
-    toast.success('Lien de partage copié.')
-  } catch {
-    toast.info(shareUrl)
-  }
+  shareDialogOpen.value = true
 }
 
 function postTypeLabel(type) {
@@ -130,7 +168,11 @@ function postTypeLabel(type) {
 </script>
 
 <template>
-  <article class="oc-card oc-card-hover p-4 sm:p-5 grid gap-4 oc-animate-in">
+  <article
+    :data-post-id="post.id"
+    class="oc-card oc-card-hover p-4 sm:p-5 grid gap-4 oc-animate-in"
+    :class="{ 'oc-reel-card': reelMode }"
+  >
     <!-- En-tête auteur cliquable -->
     <header class="flex items-center justify-between gap-3">
       <button
@@ -149,7 +191,7 @@ function postTypeLabel(type) {
               class="text-[11px] font-bold px-2 py-0.5 rounded-full"
               style="background: var(--s2); color: var(--cyan);"
             >
-              Nv. {{ post.author?.level || 1 }}
+              {{ translate('profile.level', { level: post.author?.level || 1 }) }}
             </span>
           </div>
           <p class="text-xs font-semibold" style="color: var(--mu);">
@@ -173,6 +215,18 @@ function postTypeLabel(type) {
           {{ postTypeLabel(post.type) }}
         </span>
         <button
+          v-if="isOwnPost"
+          type="button"
+          class="p-1.5 rounded-lg opacity-65 hover:opacity-100 cursor-pointer disabled:opacity-40"
+          style="color: var(--red);"
+          :title="translate('post.delete')"
+          :disabled="deleting"
+          @click="handleDelete"
+        >
+          <Trash2 :size="14" />
+        </button>
+        <button
+          v-else
           type="button"
           class="p-1.5 rounded-lg opacity-65 hover:opacity-100 cursor-pointer"
           style="color: var(--mu);"
@@ -200,6 +254,8 @@ function postTypeLabel(type) {
         v-else-if="(post.type === 'image' || post.type === 'video') && post.media"
         :type="post.type"
         :media="post.media"
+        :on-open="!reelMode"
+        @open="emit('video-open', post.id)"
       />
 
       <Transition name="oc-toast">
@@ -326,7 +382,7 @@ function postTypeLabel(type) {
               v-model="replyDraft"
               type="text"
               class="oc-input py-1.5 text-xs"
-              :placeholder="`${translate('ig.reply')} à ${comment.author}…`"
+              :placeholder="translate('post.replyPlaceholder', { author: comment.author })"
             />
             <button type="submit" class="oc-btn oc-btn-cyan py-1.5 px-3 text-xs shrink-0">
               <Send :size="13" />
@@ -342,10 +398,16 @@ function postTypeLabel(type) {
           class="oc-input py-2.5 text-sm"
           :placeholder="translate('post.addComment')"
         />
-        <button type="submit" class="oc-btn oc-btn-cyan px-3.5 py-2.5 shrink-0" aria-label="Envoyer">
+        <button type="submit" class="oc-btn oc-btn-cyan px-3.5 py-2.5 shrink-0" :aria-label="translate('common.send')">
           <Send :size="16" />
         </button>
       </form>
     </div>
+
+    <SharePostDialog
+      :open="shareDialogOpen"
+      :post="post"
+      @close="shareDialogOpen = false"
+    />
   </article>
 </template>
