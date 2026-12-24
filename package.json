@@ -15,7 +15,7 @@
     "@lingui/core": "^6.13.0",
     "@lingui/vue": "^6.13.0",
     "@vueuse/core": "^15.1.0",
-    "firebase": "^11.0.0",
+    "firebase": "^13.5.1",
     "fuse.js": "^7.1.0",
     "lucide-vue-next": "^1.0.0",
     "pinia": "^3.0.0",
